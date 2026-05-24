@@ -61,6 +61,9 @@ export interface JsonOptions extends BodyParserOptions {
   reviver?: (key: string, value: unknown) => unknown
 }
 
+const JSON_DEFAULT_LIMIT = '100kb'
+const URLENCODED_DEFAULT_LIMIT = '100kb'
+
 export interface UrlencodedOptions extends BodyParserOptions {
   /**
    * Enables the rich parser that supports nested objects and arrays.
@@ -85,51 +88,202 @@ export interface UrlencodedOptions extends BodyParserOptions {
 // ── helpers internos ──────────────────────────────────────────
 
 /** Extracts the charset from Content-Type, e.g. 'utf-8', 'iso-8859-1' */
+function indexOfCharset(contentType: string): number {
+  for (let i = 0; i <= contentType.length - 8; i++) {
+    if (
+      contentType.charCodeAt(i) === 99 &&
+      contentType.charCodeAt(i + 1) === 104 &&
+      contentType.charCodeAt(i + 2) === 97 &&
+      contentType.charCodeAt(i + 3) === 114 &&
+      contentType.charCodeAt(i + 4) === 115 &&
+      contentType.charCodeAt(i + 5) === 101 &&
+      contentType.charCodeAt(i + 6) === 116 &&
+      contentType.charCodeAt(i + 7) === 61
+    ) {
+      return i
+    }
+  }
+
+  const lower = contentType.toLowerCase()
+  return lower.indexOf('charset=')
+}
+
 function getCharset(contentType: string, fallback: string): string {
-  const match = contentType.match(/charset=([^\s;]+)/i)
-  const raw = match
-    ? match[1].toLowerCase().replace(/^"(.+)"$/, '$1')
-    : fallback
+  const charsetIndex = indexOfCharset(contentType)
+  if (charsetIndex === -1) return fallback
+
+  let start = charsetIndex + 8
+  while (start < contentType.length && contentType.charCodeAt(start) === 32) {
+    start++
+  }
+
+  const quoted = contentType.charCodeAt(start) === 34
+  if (quoted) start++
+
+  let end = start
+  while (end < contentType.length) {
+    const code = contentType.charCodeAt(end)
+    if ((quoted && code === 34) || (!quoted && (code === 59 || code === 32))) {
+      break
+    }
+    end++
+  }
+
+  const raw = contentType.slice(start, end).toLowerCase()
   // Normaliza aliases do latin1
   if (raw === 'iso-8859-1' || raw === 'iso8859-1' || raw === 'latin1')
     return 'latin1'
   return raw
 }
 
-/** Checa se o Content-Type bate com o `type` configurado */
-function matchesType(
-  req: Request,
-  type: string | string[] | ((req: Request) => boolean)
-): boolean {
-  if (typeof type === 'function') return type(req)
+function getJsonCharset(
+  contentType: string | string[] | undefined,
+  fallback: string
+): string {
+  const source = Array.isArray(contentType) ? contentType[0] : contentType
+  if (!source) return fallback
 
-  const ct = (req.headers['content-type'] || '')
-    .split(';')[0]
+  if (source === 'application/json') return fallback
+
+  const separator = source.indexOf(';')
+  if (separator === -1) return fallback
+
+  return getCharset(source, fallback)
+}
+
+type ContentTypeMatcher = (req: Request) => boolean
+
+type CompiledContentType = {
+  type: string | null
+  subtype: string | null
+  extension: string | null
+}
+
+function getMimeType(value: string | string[] | undefined): string {
+  const source = Array.isArray(value) ? value[0] : value
+  if (!source) return ''
+
+  const separator = source.indexOf(';')
+  return (separator === -1 ? source : source.slice(0, separator))
     .trim()
     .toLowerCase()
-  const types = Array.isArray(type) ? type : [type]
+}
 
-  return types.some((t) => {
-    t = t.trim().toLowerCase()
-    if (t.includes('/')) {
-      // mime type exact or wildcard: '*/*', '*/json', 'application/*'
-      const [tType, tSubtype] = t.split('/')
-      const [ctType, ctSubtype] = ct.split('/')
-      return (
-        (tType === '*' || tType === ctType) &&
-        (tSubtype === '*' || tSubtype === ctSubtype)
-      )
+function compileType(type: string): CompiledContentType {
+  const normalized = type.trim().toLowerCase()
+  const slashIndex = normalized.indexOf('/')
+
+  if (slashIndex === -1) {
+    return { type: null, subtype: null, extension: normalized }
+  }
+
+  return {
+    type: normalized.slice(0, slashIndex),
+    subtype: normalized.slice(slashIndex + 1),
+    extension: null
+  }
+}
+
+function matchesExactContentType(
+  value: string | string[] | undefined,
+  expected: string
+): boolean {
+  const source = Array.isArray(value) ? value[0] : value
+  if (!source) return false
+
+  if (source === expected) return true
+
+  if (source.startsWith(expected)) {
+    const next = source.charCodeAt(expected.length)
+    if (next === 59 || next === 32) return true
+  }
+
+  return getMimeType(value) === expected
+}
+
+function matchesCompiledType(
+  contentType: string,
+  compiled: CompiledContentType
+): boolean {
+  if (!contentType) return false
+
+  if (compiled.extension) {
+    return (
+      contentType.endsWith(`/${compiled.extension}`) ||
+      contentType.endsWith(`+${compiled.extension}`)
+    )
+  }
+
+  const slashIndex = contentType.indexOf('/')
+  if (slashIndex === -1) return false
+
+  const requestType = contentType.slice(0, slashIndex)
+  const requestSubtype = contentType.slice(slashIndex + 1)
+
+  return (
+    (compiled.type === '*' || compiled.type === requestType) &&
+    (compiled.subtype === '*' || compiled.subtype === requestSubtype)
+  )
+}
+
+/** Checa se o Content-Type bate com o `type` configurado */
+function compileTypeMatcher(
+  type: string | string[] | ((req: Request) => boolean)
+): ContentTypeMatcher {
+  if (typeof type === 'function') return type
+
+  if (!Array.isArray(type)) {
+    const normalized = type.trim().toLowerCase()
+    const slashIndex = normalized.indexOf('/')
+    if (
+      slashIndex !== -1 &&
+      normalized.indexOf('*') === -1 &&
+      normalized === type
+    ) {
+      return (req) =>
+        matchesExactContentType(req.headers['content-type'], normalized)
     }
-    // extension name: 'json' → matches 'application/json'
-    return ct.endsWith(`/${t}`) || ct.endsWith(`+${t}`)
-  })
+
+    const compiled = compileType(type)
+    return (req) =>
+      matchesCompiledType(getMimeType(req.headers['content-type']), compiled)
+  }
+
+  const compiledTypes = type.map(compileType)
+  return (req) => {
+    const contentType = getMimeType(req.headers['content-type'])
+    for (let i = 0; i < compiledTypes.length; i++) {
+      if (matchesCompiledType(contentType, compiledTypes[i]!)) return true
+    }
+
+    return false
+  }
+}
+
+function getFirstJsonToken(buf: Buffer): string | undefined {
+  for (let i = 0; i < buf.length; i++) {
+    const code = buf[i]!
+    if (code === 0x20 || code === 0x0a || code === 0x0d || code === 0x09) {
+      continue
+    }
+
+    return String.fromCharCode(code)
+  }
+
+  return undefined
 }
 
 /** Reads and decompresses the body, respecting the limit */
-async function readRawBody(
+function readRawBody(
   req: Request,
   options: { inflate: boolean; limit: number }
 ): Promise<Buffer> {
+  const rawEncoding = req.headers['content-encoding']
+
+  if (rawEncoding === undefined) {
+    return readBody(req, options.limit)
+  }
+
   if (!options.inflate) {
     const encoding = getContentEncoding(req)
 
@@ -166,8 +320,9 @@ export function json(options: JsonOptions = {}): Middleware {
   const defaultCharset = options.defaultCharset ?? 'utf-8'
   const reviver = options.reviver
   const verify = options.verify
-  const limit = resolveLimit(options.limit, '100kb')
+  const limit = resolveLimit(options.limit, JSON_DEFAULT_LIMIT)
   const type = options.type ?? 'application/json'
+  const matchesType = compileTypeMatcher(type)
 
   return async ({ request, response, next }) => {
     // 0. Skip rápido se não há body esperado (GET, HEAD, etc.)
@@ -175,18 +330,18 @@ export function json(options: JsonOptions = {}): Middleware {
       !request.headers['content-length'] &&
       !request.headers['transfer-encoding']
     ) {
-      return void (await next())
+      return next()
     }
 
     // 1. Only processes if the Content-Type matches.
-    if (!matchesType(request, type)) {
-      return void (await next())
+    if (!matchesType(request)) {
+      return next()
     }
 
     // 2. Charset — JSON accepts only utf-8 / utf-16 / utf-32 (RFC 4627)
     //    Na prática, só permitimos utf-8 e latin1 como fallback.
-    const charset = getCharset(
-      request.headers['content-type'] || '',
+    const charset = getJsonCharset(
+      request.headers['content-type'],
       defaultCharset
     )
 
@@ -210,7 +365,7 @@ export function json(options: JsonOptions = {}): Middleware {
 
     // 4. Body vazio
     if (buf.length === 0) {
-      return void (await next())
+      return next()
     }
 
     // 5. verify hook
@@ -225,12 +380,9 @@ export function json(options: JsonOptions = {}): Middleware {
       }
     }
 
-    // 6. Decodifica bytes → string
-    const text = buf.toString(charset as BufferEncoding)
-
-    // 7. strict mode: só aceita objeto ou array no topo
+    // 6. strict mode: só aceita objeto ou array no topo
     if (strict) {
-      const first = text.trimStart()[0]
+      const first = getFirstJsonToken(buf)
       if (first !== '{' && first !== '[') {
         return void response.status(400).json({
           error: 'Invalid JSON — strict mode only accepts objects and arrays',
@@ -238,6 +390,9 @@ export function json(options: JsonOptions = {}): Middleware {
         })
       }
     }
+
+    // 7. Decodifica bytes → string
+    const text = buf.toString(charset as BufferEncoding)
 
     // 8. Parseia
     try {
@@ -386,8 +541,9 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
   const depth = options.depth ?? 32
   const defaultCharset = options.defaultCharset ?? 'utf-8'
   const verify = options.verify
-  const limit = resolveLimit(options.limit, '100kb')
+  const limit = resolveLimit(options.limit, URLENCODED_DEFAULT_LIMIT)
   const type = options.type ?? 'application/x-www-form-urlencoded'
+  const matchesType = compileTypeMatcher(type)
 
   return async ({ request, response, next }) => {
     // 0. Skip quickly if there is no expected body (GET, HEAD, etc.)
@@ -395,12 +551,12 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
       !request.headers['content-length'] &&
       !request.headers['transfer-encoding']
     ) {
-      return void (await next())
+      return next()
     }
 
     // 1. Content-Type
-    if (!matchesType(request, type)) {
-      return void (await next())
+    if (!matchesType(request)) {
+      return next()
     }
 
     // 2. Charset — urlencoded supports utf-8 and latin1
@@ -429,7 +585,7 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
 
     // 4. Body vazio
     if (buf.length === 0) {
-      return void (await next())
+      return next()
     }
 
     // 5. verify hook

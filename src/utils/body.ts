@@ -23,10 +23,31 @@ export function parseLimit(limit: string): number {
   return Math.floor(value * (units[match[2]?.toLowerCase() || 'b'] || 1))
 }
 
+function getContentLength(stream: Readable): number | null {
+  const headers = (stream as { headers?: Record<string, string | string[]> })
+    .headers
+  const value = headers?.['content-length']
+  const source = Array.isArray(value) ? value[0] : value
+  if (!source) return null
+
+  const length = Number.parseInt(source, 10)
+  return Number.isFinite(length) && length >= 0 ? length : null
+}
+
 export function readBody(stream: Readable, maxBytes: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
+    const contentLength = getContentLength(stream)
+    const preallocated =
+      contentLength !== null && contentLength <= maxBytes
+        ? Buffer.allocUnsafe(contentLength)
+        : null
+    const chunks: Buffer[] | null = preallocated ? null : []
     let total = 0
+
+    if (contentLength !== null && contentLength > maxBytes) {
+      reject(Object.assign(new Error('Payload Too Large'), { status: 413 }))
+      return
+    }
 
     stream.on('data', (chunk: Buffer) => {
       total += chunk.length
@@ -36,9 +57,25 @@ export function readBody(stream: Readable, maxBytes: number): Promise<Buffer> {
           Object.assign(new Error('Payload Too Large'), { status: 413 })
         )
       }
-      chunks.push(chunk)
+
+      if (preallocated) {
+        chunk.copy(preallocated, total - chunk.length)
+      } else {
+        chunks!.push(chunk)
+      }
     })
-    stream.on('end', () => resolve(Buffer.concat(chunks)))
+    stream.on('end', () => {
+      if (preallocated) {
+        resolve(
+          total === preallocated.length
+            ? preallocated
+            : preallocated.subarray(0, total)
+        )
+        return
+      }
+
+      resolve(Buffer.concat(chunks!, total))
+    })
     stream.on('error', reject)
     stream.on('aborted', () => {
       reject(Object.assign(new Error('Request aborted'), { status: 400 }))
@@ -106,7 +143,7 @@ async function decodeCompressedBuffer(
       chunks.push(buffer)
     })
 
-    decoder.on('end', () => resolve(Buffer.concat(chunks)))
+    decoder.on('end', () => resolve(Buffer.concat(chunks, total)))
     decoder.on('error', (error: Error & { status?: number; type?: string }) => {
       reject(
         Object.assign(new Error(error.message), {

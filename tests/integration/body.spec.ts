@@ -33,6 +33,21 @@ async function gzipJson(value: unknown): Promise<Buffer> {
   })
 }
 
+function createJsonPayload(totalBytes: number): {
+  body: string
+  payload: string
+} {
+  const overhead = Buffer.byteLength(JSON.stringify({ payload: '' }))
+  const payload = 'x'.repeat(totalBytes - overhead)
+  const body = JSON.stringify({ payload })
+
+  if (Buffer.byteLength(body) !== totalBytes) {
+    throw new Error(`Expected JSON payload to be ${totalBytes} bytes`)
+  }
+
+  return { body, payload }
+}
+
 describe('body parsers', () => {
   test('json parses valid body', async () => {
     const app = hyperin()
@@ -46,6 +61,108 @@ describe('body parsers', () => {
 
     expect(response.status).toBe(200)
     expect(response.body).toEqual({ hello: 'world' })
+  })
+
+  test('json parses benchmark large payload with default limit', async () => {
+    const app = hyperin()
+    app.use(json())
+    app.post('/json', ({ request }) => ({
+      size: (request.body as { payload: string }).payload.length
+    }))
+    const { body, payload } = createJsonPayload(51_811)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send(body)
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ size: payload.length })
+  })
+
+  test('json parses benchmark xlarge payload when limit allows it', async () => {
+    const app = hyperin()
+    app.use(json({ limit: '1mb' }))
+    app.post('/json', ({ request }) => ({
+      size: (request.body as { payload: string }).payload.length
+    }))
+    const { body, payload } = createJsonPayload(104_026)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send(body)
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ size: payload.length })
+  })
+
+  test('json rejects benchmark xlarge payload with default limit', async () => {
+    const app = hyperin()
+    app.use(json())
+    app.post('/json', ({ request }) => request.body)
+    const { body } = createJsonPayload(104_026)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send(body)
+
+    expect(response.status).toBe(413)
+    expect(response.body).toEqual({
+      error: 'Payload Too Large'
+    })
+  })
+
+  test('json rejects payloads larger than 100kb by default', async () => {
+    const app = hyperin()
+    app.use(json())
+    app.post('/json', ({ request }) => request.body)
+    const payload = 'x'.repeat(128 * 1024)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send({ payload })
+
+    expect(response.status).toBe(413)
+    expect(response.body).toEqual({
+      error: 'Payload Too Large'
+    })
+  })
+
+  test('json parses xlarge payloads when configured with a larger limit', async () => {
+    const app = hyperin()
+    app.use(json({ limit: '2mb' }))
+    app.post('/json', ({ request }) => ({
+      size: (request.body as { payload: string }).payload.length
+    }))
+    const payload = 'x'.repeat(1536 * 1024)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send({ payload })
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ size: payload.length })
+  })
+
+  test('json still rejects payloads above the configured limit', async () => {
+    const app = hyperin()
+    app.use(json({ limit: '100kb' }))
+    app.post('/json', ({ request }) => request.body)
+    const payload = 'x'.repeat(128 * 1024)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send({ payload })
+
+    expect(response.status).toBe(413)
+    expect(response.body).toEqual({
+      error: 'Payload Too Large'
+    })
   })
 
   test('json strict rejects primitive', async () => {
