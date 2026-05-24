@@ -33,6 +33,24 @@ export type TrustProxySetting =
   | readonly string[]
   | TrustProxyFunction
 
+type MaybePromise<T> = T | Promise<T>
+
+type ParsedIp = { version: 4 | 6; bytes: Uint8Array }
+
+type TrustedEntry =
+  | { type: 'exact'; address: string }
+  | { type: 'cidr'; version: 4 | 6; bytes: Uint8Array; prefix: number }
+
+export type CompiledTrustProxy = {
+  setting: TrustProxySetting
+  shouldTrustForwardedHeaders(remoteAddress: string | undefined): MaybePromise<boolean>
+  resolveTrustedClientIp(
+    remoteAddress: string | undefined,
+    forwardedFor: string | string[] | undefined,
+    trustedImmediatePeer?: boolean
+  ): MaybePromise<string>
+}
+
 export function normalizeIp(address: string | undefined): string | undefined {
   if (!address) return undefined
 
@@ -112,9 +130,7 @@ function parseIpv6(address: string): Uint8Array | null {
   return bytes
 }
 
-function parseIpBytes(
-  address: string
-): { version: 4 | 6; bytes: Uint8Array } | null {
+function parseIpBytes(address: string): ParsedIp | null {
   const normalized = normalizeIp(address)
   if (!normalized) return null
 
@@ -132,18 +148,12 @@ function parseIpBytes(
   return null
 }
 
-function matchesCidr(address: string, cidr: string): boolean {
-  const slashIndex = cidr.indexOf('/')
-  if (slashIndex === -1) return false
-
-  const base = cidr.slice(0, slashIndex)
-  const prefix = Number.parseInt(cidr.slice(slashIndex + 1), 10)
-  const candidate = parseIpBytes(address)
-  const network = parseIpBytes(base)
-
-  if (!candidate || !network || candidate.version !== network.version) {
-    return false
-  }
+function matchesParsedCidr(
+  candidate: ParsedIp,
+  network: ParsedIp,
+  prefix: number
+): boolean {
+  if (candidate.version !== network.version) return false
 
   const maxBits = candidate.version === 4 ? 32 : 128
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits) return false
@@ -163,54 +173,192 @@ function matchesCidr(address: string, cidr: string): boolean {
   )
 }
 
-function matchesTrustedEntry(address: string, entry: string): boolean {
-  const normalizedAddress = normalizeIp(address)
+function compileTrustedEntry(entry: string): TrustedEntry | null {
   const normalizedEntry = normalizeIp(entry)
-  if (!normalizedAddress || !normalizedEntry) return false
+  if (!normalizedEntry) return null
 
-  if (entry.includes('/')) {
-    return matchesCidr(normalizedAddress, normalizedEntry)
+  const slashIndex = normalizedEntry.indexOf('/')
+  if (slashIndex === -1) return { type: 'exact', address: normalizedEntry }
+
+  const base = normalizedEntry.slice(0, slashIndex)
+  const prefix = Number.parseInt(normalizedEntry.slice(slashIndex + 1), 10)
+  const network = parseIpBytes(base)
+  if (!network) return null
+
+  const maxBits = network.version === 4 ? 32 : 128
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits) return null
+
+  return {
+    type: 'cidr',
+    version: network.version,
+    bytes: network.bytes,
+    prefix
   }
-
-  return normalizedAddress === normalizedEntry
 }
 
-async function isTrustedHop(
-  address: string | undefined,
-  trustProxy: TrustProxySetting,
-  hop: number
-): Promise<boolean> {
-  const normalizedAddress = normalizeIp(address)
-  if (!normalizedAddress) return false
+function matchesCompiledEntry(
+  normalizedAddress: string,
+  parsedAddress: ParsedIp | null,
+  entry: TrustedEntry
+): boolean {
+  if (entry.type === 'exact') return normalizedAddress === entry.address
+  if (!parsedAddress) return false
 
-  if (trustProxy === true) return true
-  if (trustProxy === false) return false
-  if (typeof trustProxy === 'number') {
-    return Number.isInteger(trustProxy) && trustProxy > 0 && hop < trustProxy
+  return matchesParsedCidr(
+    parsedAddress,
+    { version: entry.version, bytes: entry.bytes },
+    entry.prefix
+  )
+}
+
+export function createTrustProxyResolver(
+  trustProxy: TrustProxySetting
+): CompiledTrustProxy {
+  if (trustProxy === true) {
+    return {
+      setting: trustProxy,
+      shouldTrustForwardedHeaders: () => true,
+      resolveTrustedClientIp: (remoteAddress, forwardedFor) => {
+        const normalizedRemote = normalizeIp(remoteAddress)
+        if (!normalizedRemote) return ''
+
+        const forwardedChain = parseForwardedHeader(forwardedFor)
+        return forwardedChain[0] ?? normalizedRemote
+      }
+    }
   }
+
+  if (trustProxy === false) {
+    return {
+      setting: trustProxy,
+      shouldTrustForwardedHeaders: () => false,
+      resolveTrustedClientIp: (remoteAddress) => normalizeIp(remoteAddress) ?? ''
+    }
+  }
+
+  if (typeof trustProxy === 'number') {
+    const trustedHops = trustProxy
+    const isTrustedHop = (address: string | undefined, hop: number): boolean => {
+      return Boolean(normalizeIp(address)) && trustedHops > 0 && hop < trustedHops
+    }
+
+    return {
+      setting: trustProxy,
+      shouldTrustForwardedHeaders: (remoteAddress) =>
+        isTrustedHop(remoteAddress, 0),
+      resolveTrustedClientIp: (remoteAddress, forwardedFor) => {
+        const normalizedRemote = normalizeIp(remoteAddress)
+        if (!normalizedRemote) return ''
+
+        const forwardedChain = parseForwardedHeader(forwardedFor)
+        if (forwardedChain.length === 0) return normalizedRemote
+
+        if (!isTrustedHop(normalizedRemote, 0)) return normalizedRemote
+
+        for (let i = forwardedChain.length - 1; i >= 0; i--) {
+          const hop = forwardedChain.length - i
+          if (!isTrustedHop(forwardedChain[i], hop)) return forwardedChain[i]!
+        }
+
+        return forwardedChain[0]!
+      }
+    }
+  }
+
   if (Array.isArray(trustProxy)) {
-    return trustProxy.some((entry) =>
-      matchesTrustedEntry(normalizedAddress, entry)
-    )
+    const entries = trustProxy
+      .map(compileTrustedEntry)
+      .filter((entry): entry is TrustedEntry => entry !== null)
+    const isTrustedHop = (address: string | undefined): boolean => {
+      const normalizedAddress = normalizeIp(address)
+      if (!normalizedAddress) return false
+
+      const parsedAddress = parseIpBytes(normalizedAddress)
+      for (let i = 0; i < entries.length; i++) {
+        if (matchesCompiledEntry(normalizedAddress, parsedAddress, entries[i]!)) {
+          return true
+        }
+      }
+
+      return false
+    }
+
+    return {
+      setting: trustProxy,
+      shouldTrustForwardedHeaders: (remoteAddress) => isTrustedHop(remoteAddress),
+      resolveTrustedClientIp: (remoteAddress, forwardedFor) => {
+        const normalizedRemote = normalizeIp(remoteAddress)
+        if (!normalizedRemote) return ''
+
+        const forwardedChain = parseForwardedHeader(forwardedFor)
+        if (forwardedChain.length === 0) return normalizedRemote
+        if (!isTrustedHop(normalizedRemote)) return normalizedRemote
+
+        for (let i = forwardedChain.length - 1; i >= 0; i--) {
+          if (!isTrustedHop(forwardedChain[i])) return forwardedChain[i]!
+        }
+
+        return forwardedChain[0]!
+      }
+    }
   }
 
   const trustProxyFunction = trustProxy as TrustProxyFunction
+  const isTrustedHop = (address: string | undefined): MaybePromise<boolean> => {
+    const normalizedAddress = normalizeIp(address)
+    if (!normalizedAddress) return false
 
-  return await trustProxyFunction({
-    remoteAddress: normalizedAddress
-  })
+    return trustProxyFunction({ remoteAddress: normalizedAddress })
+  }
+
+  return {
+    setting: trustProxy,
+    shouldTrustForwardedHeaders: (remoteAddress) => isTrustedHop(remoteAddress),
+    resolveTrustedClientIp: async (
+      remoteAddress,
+      forwardedFor,
+      trustedImmediatePeer
+    ) => {
+      const normalizedRemote = normalizeIp(remoteAddress)
+      if (!normalizedRemote) return ''
+
+      const forwardedChain = parseForwardedHeader(forwardedFor)
+      if (forwardedChain.length === 0) return normalizedRemote
+
+      const trusted =
+        trustedImmediatePeer ?? (await isTrustedHop(normalizedRemote))
+      return trusted ? forwardedChain[0]! : normalizedRemote
+    }
+  }
 }
 
 export function parseForwardedHeader(
   value: string | string[] | undefined
 ): string[] {
-  const source = Array.isArray(value) ? value.join(',') : value
-  if (!source) return []
+  if (!value) return []
 
-  return source
-    .split(',')
-    .map((part) => normalizeIp(part))
-    .filter((part): part is string => Boolean(part))
+  const result: string[] = []
+  const parseSource = (source: string): void => {
+    let start = 0
+
+    while (start <= source.length) {
+      let end = source.indexOf(',', start)
+      if (end === -1) end = source.length
+
+      const part = normalizeIp(source.slice(start, end))
+      if (part) result.push(part)
+
+      start = end + 1
+    }
+  }
+
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) parseSource(value[i]!)
+  } else {
+    parseSource(value)
+  }
+
+  return result
 }
 
 export async function shouldTrustForwardedHeaders(
@@ -218,7 +366,9 @@ export async function shouldTrustForwardedHeaders(
   trustProxy: TrustProxySetting | undefined
 ): Promise<boolean> {
   if (trustProxy === undefined || trustProxy === false) return false
-  return await isTrustedHop(remoteAddress, trustProxy, 0)
+  return await createTrustProxyResolver(trustProxy).shouldTrustForwardedHeaders(
+    remoteAddress
+  )
 }
 
 export async function resolveTrustedClientIp(
@@ -232,23 +382,9 @@ export async function resolveTrustedClientIp(
     return normalizedRemote ?? ''
   }
 
-  const forwardedChain = parseForwardedHeader(forwardedFor)
-  if (forwardedChain.length === 0) return normalizedRemote
-
-  if (typeof trustProxy === 'function') {
-    const trusted =
-      trustedImmediatePeer ??
-      (await isTrustedHop(normalizedRemote, trustProxy, 0))
-    return trusted ? forwardedChain[0]! : normalizedRemote
-  }
-
-  const chain = [...forwardedChain, normalizedRemote]
-  for (let i = chain.length - 1; i >= 0; i--) {
-    const hop = chain.length - 1 - i
-    if (!(await isTrustedHop(chain[i], trustProxy, hop))) {
-      return chain[i]!
-    }
-  }
-
-  return chain[0]!
+  return await createTrustProxyResolver(trustProxy).resolveTrustedClientIp(
+    normalizedRemote,
+    forwardedFor,
+    trustedImmediatePeer
+  )
 }
