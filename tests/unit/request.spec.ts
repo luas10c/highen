@@ -64,4 +64,13 @@ describe('Request', () => {
 
     expect(request.ipAddress).toBe('198.51.100.1')
   })
+
+  test('lazily aborts signal when request is aborted', () => {
+    const request = createRequest('/slow')
+    const signal = request.signal
+
+    request.emit('aborted')
+
+    expect(signal.aborted).toBe(true)
+  })
 })

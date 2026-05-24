@@ -102,4 +102,18 @@ describe('Response', () => {
     expect(end).toHaveBeenCalledWith('first')
     expect(response.getHeader('Content-Type')).toBe('text/plain; charset=utf-8')
   })
+
+  test('preserves a custom content-type set with header before send', () => {
+    const { response, end } = createResponse()
+
+    response.header('Content-Type', 'image/svg+xml; charset=utf-8')
+    response.send('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+
+    expect(response.getHeader('Content-Type')).toBe(
+      'image/svg+xml; charset=utf-8'
+    )
+    expect(end).toHaveBeenCalledWith(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
+    )
+  })
 })

@@ -14,6 +14,53 @@ export type RequestBody =
   | string
   | undefined
 
+type RequestState<TQuery extends RequestQuery = RequestQuery> = {
+  parsedUrl: URL | null
+  path: string | null
+  query: TQuery | null
+  rawQuery: string | null
+  abortController: AbortController | null
+  abortListening: boolean
+  abortReason?: unknown
+  params?: RequestParams
+  body?: unknown
+  files?: RequestFiles
+  cookies?: Record<string, string>
+  signedCookies?: Record<string, string>
+  locals?: Record<string, unknown>
+}
+
+const requestStateKey = Symbol('hyperin.request.state')
+
+type RequestWithState = object & {
+  [requestStateKey]?: RequestState
+}
+
+function initRequestState<TQuery extends RequestQuery>(
+  request: RequestWithState
+): RequestState<TQuery> {
+  let state = request[requestStateKey] as RequestState<TQuery> | undefined
+  if (!state) {
+    state = {
+      parsedUrl: null,
+      path: null,
+      query: null,
+      rawQuery: null,
+      abortController: null,
+      abortListening: false
+    }
+    request[requestStateKey] = state as RequestState
+  }
+
+  return state
+}
+
+export function attachRequestMethods(request: IncomingMessage): Request {
+  Object.setPrototypeOf(request, Request.prototype)
+  initRequestState(request)
+  return request as Request
+}
+
 function isUnsafePropertyKey(key: string): boolean {
   return key === '__proto__' || key === 'constructor' || key === 'prototype'
 }
@@ -28,25 +75,6 @@ export class Request<
   TQuery extends RequestQuery = RequestQuery,
   TFiles extends RequestFiles = RequestFiles
 > extends IncomingMessage {
-  /** Parsed route params e.g. /users/:id → req.params.id */
-  params = {} as TParams
-  /** Parsed body (requires json middleware) */
-  body = undefined as TBody
-  /** Uploaded files (requires multipart middleware) */
-  files = {} as TFiles
-  /** Parsed cookies (requires cookies middleware) */
-  cookies: Record<string, string> = {}
-  /** Parsed and verified signed cookies (requires cookies middleware) */
-  signedCookies: Record<string, string> = {}
-  /** Custom state bag for middleware communication */
-  locals: Record<string, unknown> = {}
-
-  #parsedUrl: URL | null = null
-  #path: string | null = null
-  #query: TQuery | null = null
-  #rawQuery: string | null = null
-  #abortController = new AbortController()
-
   static #extractPathname(rawUrl: string): string {
     if (!rawUrl) return '/'
 
@@ -125,62 +153,145 @@ export class Request<
 
   constructor(socket: Socket) {
     super(socket)
+    initRequestState(this)
+  }
+
+  /** Parsed route params e.g. /users/:id -> req.params.id */
+  get params(): TParams {
+    const state = initRequestState(this)
+    return (state.params ??= {}) as TParams
+  }
+
+  set params(value: TParams) {
+    initRequestState(this).params = value
+  }
+
+  /** Parsed body (requires json middleware) */
+  get body(): TBody {
+    return initRequestState(this).body as TBody
+  }
+
+  set body(value: TBody) {
+    initRequestState(this).body = value
+  }
+
+  /** Uploaded files (requires multipart middleware) */
+  get files(): TFiles {
+    const state = initRequestState(this)
+    return (state.files ??= {}) as TFiles
+  }
+
+  set files(value: TFiles) {
+    initRequestState(this).files = value
+  }
+
+  /** Parsed cookies (requires cookies middleware) */
+  get cookies(): Record<string, string> {
+    const state = initRequestState(this)
+    return (state.cookies ??= {})
+  }
+
+  set cookies(value: Record<string, string>) {
+    initRequestState(this).cookies = value
+  }
+
+  /** Parsed and verified signed cookies (requires cookies middleware) */
+  get signedCookies(): Record<string, string> {
+    const state = initRequestState(this)
+    return (state.signedCookies ??= {})
+  }
+
+  set signedCookies(value: Record<string, string>) {
+    initRequestState(this).signedCookies = value
+  }
+
+  /** Custom state bag for middleware communication */
+  get locals(): Record<string, unknown> {
+    const state = initRequestState(this)
+    return (state.locals ??= {})
+  }
+
+  set locals(value: Record<string, unknown>) {
+    initRequestState(this).locals = value
   }
 
   get parsedUrl(): URL {
-    if (!this.#parsedUrl) {
-      this.#parsedUrl = new URL(
+    const state = initRequestState(this)
+    if (!state.parsedUrl) {
+      state.parsedUrl = new URL(
         this.url || '/',
         `http://${this.headers.host || 'localhost'}`
       )
     }
-    return this.#parsedUrl
+    return state.parsedUrl
   }
 
   get signal(): AbortSignal {
-    return this.#abortController.signal
+    const state = initRequestState(this)
+    if (!state.abortController) {
+      state.abortController = new AbortController()
+      if (state.abortReason !== undefined) {
+        state.abortController.abort(state.abortReason)
+      }
+    }
+
+    if (!state.abortListening) {
+      state.abortListening = true
+      this.once('aborted', () => {
+        this.abort(new Error('Request aborted'))
+      })
+    }
+
+    return state.abortController.signal
   }
 
   abort(reason?: unknown): void {
-    if (!this.#abortController.signal.aborted) {
-      this.#abortController.abort(reason)
+    const state = initRequestState(this)
+    state.abortReason = reason
+    if (state.abortController && !state.abortController.signal.aborted) {
+      state.abortController.abort(reason)
     }
   }
 
   get query(): TQuery {
-    if (this.#query === null) {
-      this.#query = (
-        this.#rawQuery ? Request.#parseQueryString(this.#rawQuery) : {}
+    const state = initRequestState<TQuery>(this)
+    if (state.query === null) {
+      state.query = (
+        state.rawQuery ? Request.#parseQueryString(state.rawQuery) : {}
       ) as TQuery
     }
 
-    return this.#query
+    return state.query
   }
 
   set query(value: TQuery) {
-    this.#query = value
-    this.#rawQuery = null
+    const state = initRequestState<TQuery>(this)
+    state.query = value
+    state.rawQuery = null
   }
 
   setParsedTarget(path: string | null, rawQuery: string | null): void {
-    this.#path = path
-    this.#query = null
-    this.#rawQuery = rawQuery
+    const state = initRequestState(this)
+    state.path = path
+    state.query = null
+    state.rawQuery = rawQuery
   }
 
   resetParsedUrl(): void {
-    this.#parsedUrl = null
-    this.#path = null
-    this.#query = null
-    this.#rawQuery = null
+    const state = initRequestState(this)
+    state.parsedUrl = null
+    state.path = null
+    state.query = null
+    state.rawQuery = null
   }
 
   get path(): string {
-    if (this.#path === null) {
-      this.#path = Request.#extractPathname(this.url || '/')
+    const state = initRequestState(this)
+    if (state.path === null) {
+      state.path = Request.#extractPathname(this.url || '/')
     }
 
-    return this.#path
+    return state.path
   }
 
   get ipAddress(): string {

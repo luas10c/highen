@@ -49,6 +49,32 @@ export interface CookieOptions {
 
 type CookieTuple = [name: string, value: string, options?: CookieOptions]
 
+type ResponseState = {
+  sent: boolean
+}
+
+const responseStateKey = Symbol('hyperin.response.state')
+
+type ResponseWithState = ServerResponse & {
+  [responseStateKey]?: ResponseState
+}
+
+function initResponseState(response: ResponseWithState): ResponseState {
+  let state = response[responseStateKey]
+  if (!state) {
+    state = { sent: false }
+    response[responseStateKey] = state
+  }
+
+  return state
+}
+
+export function attachResponseMethods(response: ServerResponse): Response {
+  Object.setPrototypeOf(response, Response.prototype)
+  initResponseState(response)
+  return response as Response
+}
+
 function appendHeaderValue(
   current: number | string | string[] | readonly string[] | undefined,
   value: string
@@ -56,6 +82,46 @@ function appendHeaderValue(
   if (current === undefined) return value
   if (Array.isArray(current)) return [...current, value]
   return [String(current), value]
+}
+
+/** Calculates byte length, avoiding Buffer.byteLength when only ASCII data is present. */
+function byteLength(str: string): number {
+  if (str.length > 256) return Buffer.byteLength(str, 'utf8')
+  for (let i = 0; i < str.length; i++) {
+    if (str.charCodeAt(i) > 127) return Buffer.byteLength(str, 'utf8')
+  }
+  return str.length
+}
+
+function resolveContentType(
+  response: Response,
+  fallback: string
+): number | string | readonly string[] {
+  return response.getHeader('Content-Type') ?? fallback
+}
+
+function endWithStringBody(
+  response: Response,
+  contentType: string,
+  value: string
+): Response {
+  response.setHeader('Content-Type', resolveContentType(response, contentType))
+  response.setHeader('Content-Length', byteLength(value))
+  response.end(value)
+  initResponseState(response).sent = true
+  return response
+}
+
+function endWithBufferBody(
+  response: Response,
+  contentType: string,
+  value: Buffer
+): Response {
+  response.setHeader('Content-Type', resolveContentType(response, contentType))
+  response.setHeader('Content-Length', value.length)
+  response.end(value)
+  initResponseState(response).sent = true
+  return response
 }
 
 function isCookieDomain(value: string): boolean {
@@ -116,14 +182,13 @@ function validateCookieOptions(options: CookieOptions): {
 }
 
 export class Response extends ServerResponse<Request> {
-  #sent = false
-
   constructor(request: Request) {
     super(request)
+    initResponseState(this)
   }
 
   get sent(): boolean {
-    return this.#sent || this.writableEnded
+    return initResponseState(this).sent || this.writableEnded
   }
 
   get contentLength(): number {
@@ -133,47 +198,23 @@ export class Response extends ServerResponse<Request> {
     return 0
   }
 
-  /** Calculates byte length, avoiding Buffer.byteLength when only ASCII data is present. */
-  #byteLength(str: string): number {
-    if (str.length > 256) return Buffer.byteLength(str, 'utf8')
-    for (let i = 0; i < str.length; i++) {
-      if (str.charCodeAt(i) > 127) return Buffer.byteLength(str, 'utf8')
-    }
-    return str.length
-  }
-
-  #endWithStringBody(contentType: string, value: string): this {
-    this.setHeader('Content-Type', contentType)
-    this.setHeader('Content-Length', this.#byteLength(value))
-    this.end(value)
-    this.#sent = true
-    return this
-  }
-
-  #endWithBufferBody(contentType: string, value: Buffer): this {
-    this.setHeader('Content-Type', contentType)
-    this.setHeader('Content-Length', value.length)
-    this.end(value)
-    this.#sent = true
-    return this
-  }
-
   json<T extends object>(obj: T): this {
     if (this.sent) return this
-    return this.#endWithStringBody(
+    return endWithStringBody(
+      this,
       'application/json; charset=utf-8',
       JSON.stringify(obj)
-    )
+    ) as this
   }
 
   text(value: string): this {
     if (this.sent) return this
-    return this.#endWithStringBody('text/plain; charset=utf-8', value)
+    return endWithStringBody(this, 'text/plain; charset=utf-8', value) as this
   }
 
   html(value: string): this {
     if (this.sent) return this
-    return this.#endWithStringBody('text/html; charset=utf-8', value)
+    return endWithStringBody(this, 'text/html; charset=utf-8', value) as this
   }
 
   send(body?: string | object | Buffer): this {
@@ -181,12 +222,16 @@ export class Response extends ServerResponse<Request> {
 
     if (body === undefined || body === null) {
       this.end()
-      this.#sent = true
+      initResponseState(this).sent = true
       return this
     }
 
     if (Buffer.isBuffer(body)) {
-      return this.#endWithBufferBody('application/octet-stream', body)
+      return endWithBufferBody(
+        this,
+        'application/octet-stream',
+        body
+      ) as this
     }
 
     if (typeof body === 'object') {
@@ -200,7 +245,7 @@ export class Response extends ServerResponse<Request> {
     this.setHeader('Location', url)
     this.statusCode = statusCode
     this.end()
-    this.#sent = true
+    initResponseState(this).sent = true
     return this
   }
 
