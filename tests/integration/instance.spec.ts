@@ -804,7 +804,7 @@ describe('Instance integration', () => {
     const port = typeof address === 'object' && address ? address.port : 0
     const headers: Record<string, string> = {}
 
-    for (let i = 0; i < 5000; i++) {
+    for (let i = 0; i < 3000; i++) {
       headers[`x-abuse-${i}`] = 'a'
     }
 

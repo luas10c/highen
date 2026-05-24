@@ -1086,6 +1086,27 @@ class Hyperin {
       })
     }
 
+    server.on('clientError', (error, socket) => {
+      if (!socket.writable) return
+
+      if ((error as NodeJS.ErrnoException).code === 'HPE_HEADER_OVERFLOW') {
+        socket.end(
+          'HTTP/1.1 431 Request Header Fields Too Large\r\n' +
+            'Connection: close\r\n' +
+            'Content-Length: 0\r\n' +
+            '\r\n'
+        )
+        return
+      }
+
+      socket.end(
+        'HTTP/1.1 400 Bad Request\r\n' +
+          'Connection: close\r\n' +
+          'Content-Length: 0\r\n' +
+          '\r\n'
+      )
+    })
+
     // Mark the socket as busy while a request is in flight so shutdown()
     // knows not to destroy it before the response finishes.
     server.on(
@@ -1172,11 +1193,12 @@ class Hyperin {
       )
         ? await trustedForwardedHeadersResult
         : trustedForwardedHeadersResult
-      const trustedClientIpResult = this.#trustProxyResolver.resolveTrustedClientIp(
-        request.socket?.remoteAddress,
-        request.headers['x-forwarded-for'],
-        trustedForwardedHeaders
-      )
+      const trustedClientIpResult =
+        this.#trustProxyResolver.resolveTrustedClientIp(
+          request.socket?.remoteAddress,
+          request.headers['x-forwarded-for'],
+          trustedForwardedHeaders
+        )
       request.locals.trustedClientIp = isPromiseLike(trustedClientIpResult)
         ? await trustedClientIpResult
         : trustedClientIpResult
