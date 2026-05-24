@@ -71,6 +71,8 @@ export interface MatchResult {
   matched: boolean
 }
 
+export const EMPTY_PARAMS: Record<string, string> = {}
+
 interface DynamicMatch {
   node: TrieNode
   paramHead: DynamicParam | null
@@ -161,7 +163,7 @@ function normalizeRoutePath(path: string): string {
 
 export class RadixRouter {
   private readonly root: TrieNode = createNode()
-  private readonly staticRoutes = new Map<HttpMethod, Map<string, Handler[]>>()
+  private readonly staticRoutes = new Map<HttpMethod, Map<string, MatchResult>>()
   private readonly middlewares: Handler[] = []
   private readonly _errorMiddlewares: ErrorMiddleware[] = []
   private readonly _routes: [HttpMethod, string, Handler[]][] = []
@@ -197,11 +199,16 @@ export class RadixRouter {
       let routesByMethod = this.staticRoutes.get(method)
 
       if (!routesByMethod) {
-        routesByMethod = new Map<string, Handler[]>()
+        routesByMethod = new Map<string, MatchResult>()
         this.staticRoutes.set(method, routesByMethod)
       }
 
-      routesByMethod.set(path, handlers)
+      routesByMethod.set(path, {
+        handlers,
+        middlewares: this.middlewares,
+        params: EMPTY_PARAMS,
+        matched: true
+      })
       return
     }
 
@@ -240,29 +247,19 @@ export class RadixRouter {
 
   match(method: string, path: string): MatchResult | null {
     path = normalizeRoutePath(path)
-    const staticHandlers =
+    const staticMatch =
       this.staticRoutes.get(method as HttpMethod)?.get(path) ??
       this.staticRoutes.get('ALL')?.get(path)
 
-    if (staticHandlers) {
-      return {
-        handlers: staticHandlers,
-        middlewares: this.middlewares,
-        params: {},
-        matched: true
-      }
+    if (staticMatch) {
+      return staticMatch
     }
 
     // HEAD → GET fallback for static routes (auto-handles HEAD for any GET route)
     if (method === 'HEAD') {
-      const getHandlers = this.staticRoutes.get('GET')?.get(path)
-      if (getHandlers) {
-        return {
-          handlers: getHandlers,
-          middlewares: this.middlewares,
-          params: {},
-          matched: true
-        }
+      const getMatch = this.staticRoutes.get('GET')?.get(path)
+      if (getMatch) {
+        return getMatch
       }
     }
 

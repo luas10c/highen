@@ -7,9 +7,9 @@ import {
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Socket } from 'node:net'
 
-import { Request } from './request'
-import { Response } from './response'
-import { errorMiddleware, RadixRouter } from './router'
+import { Request, attachRequestMethods } from './request'
+import { Response, attachResponseMethods } from './response'
+import { EMPTY_PARAMS, errorMiddleware, RadixRouter } from './router'
 import { validate } from './validation'
 import {
   describeOperation,
@@ -17,9 +17,10 @@ import {
   type DescribeOperationInput
 } from './openapi'
 import {
+  createTrustProxyResolver,
   parseForwardedHeader,
-  resolveTrustedClientIp,
-  shouldTrustForwardedHeaders,
+  normalizeIp,
+  type CompiledTrustProxy,
   type TrustProxySetting
 } from './utils/trust-proxy'
 import type {
@@ -56,6 +57,11 @@ export interface RouterOptions {
 
 type GracefullContext = {
   code: number
+}
+
+type ServerConnectionCloser = Server & {
+  closeIdleConnections?: () => void
+  closeAllConnections?: () => void
 }
 
 export interface ShutdownOptions {
@@ -526,12 +532,13 @@ interface RouteMethod<TSelf> {
   ): TSelf
 }
 
-export interface Application extends Server<typeof Request, typeof Response> {
+export type Application = Server<typeof Request, typeof Response> & {
   use: {
     (handler: AnyErrorHandler): void
     (handler: AnyHandler): void
     (path: string, ...handlers: AnyHandler[]): void
   }
+  listen: Server<typeof Request, typeof Response>['listen']
   /**
    * Disables a built-in boolean app setting.
    *
@@ -578,6 +585,16 @@ export interface Application extends Server<typeof Request, typeof Response> {
   gracefulExit: Hyperin['gracefulExit']
   handler: Hyperin['handler']
 }
+
+type ApplicationHasListen = Application extends {
+  listen: Server<typeof Request, typeof Response>['listen']
+}
+  ? true
+  : false
+
+const applicationHasListenTypecheck: ApplicationHasListen = true
+
+void applicationHasListenTypecheck
 
 function parseRequestTarget(rawUrl: string): {
   path: string
@@ -632,6 +649,36 @@ function isPromiseLike<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
     value !== null &&
     typeof value === 'object' &&
     typeof (value as { then?: unknown }).then === 'function'
+  )
+}
+
+function supportsCustomHttpClasses(): boolean {
+  const runtime = globalThis as typeof globalThis & {
+    Bun?: unknown
+    Deno?: unknown
+  }
+
+  return runtime.Bun === undefined && runtime.Deno === undefined
+}
+
+const useCustomHttpClasses = supportsCustomHttpClasses()
+
+function createHyperinServer(): Server<typeof Request, typeof Response> {
+  if (!useCustomHttpClasses) {
+    return createServer() as Server<typeof Request, typeof Response>
+  }
+
+  return createServer({
+    IncomingMessage: Request,
+    ServerResponse: Response
+  })
+}
+
+function canCloseServerConnections(server: Server): boolean {
+  const connectionCloser = server as ServerConnectionCloser
+  return (
+    typeof connectionCloser.closeIdleConnections === 'function' &&
+    typeof connectionCloser.closeAllConnections === 'function'
   )
 }
 
@@ -716,6 +763,7 @@ class Hyperin {
   #middlewareObservers = new Set<MiddlewareObserver>()
   #xPoweredByEnabled = false
   #trustProxyEnabled: TrustProxySetting = false
+  #trustProxyResolver: CompiledTrustProxy = createTrustProxyResolver(false)
 
   constructor(opts: RouterOptions = {}) {
     this.#prefix = opts.prefix || ''
@@ -895,6 +943,7 @@ class Hyperin {
     }
     if (setting === 'trust proxy') {
       this.#trustProxyEnabled = false
+      this.#trustProxyResolver = createTrustProxyResolver(false)
     }
     return this
   }
@@ -905,6 +954,7 @@ class Hyperin {
     }
     if (setting === 'trust proxy') {
       this.#trustProxyEnabled = true
+      this.#trustProxyResolver = createTrustProxyResolver(true)
     }
     return this
   }
@@ -926,6 +976,7 @@ class Hyperin {
       }
 
       this.#trustProxyEnabled = value
+      this.#trustProxyResolver = createTrustProxyResolver(value)
       return this
     }
 
@@ -1027,19 +1078,20 @@ class Hyperin {
     this.#server = server
     this.#boundServer = server
 
-    // Track every TCP socket so we can destroy idle keep-alive
-    // connections during shutdown without waiting for their timeout.
-    server.on('connection', (socket: Socket) => {
-      this.#openSockets.add(socket)
-      socket.once('close', () => this.#openSockets.delete(socket))
-    })
+    if (!canCloseServerConnections(server)) {
+      // Track sockets only on runtimes without native connection close APIs.
+      server.on('connection', (socket: Socket) => {
+        this.#openSockets.add(socket)
+        socket.once('close', () => this.#openSockets.delete(socket))
+      })
+    }
 
     // Mark the socket as busy while a request is in flight so shutdown()
     // knows not to destroy it before the response finishes.
     server.on(
       'request',
-      async (request: IncomingMessage, response: ServerResponse) => {
-        await this.#dispatch(request, response).catch((err) => {
+      (request: IncomingMessage, response: ServerResponse) => {
+        this.#dispatch(request, response).catch((err) => {
           console.error('[listen] uncaught dispatch error:', err)
 
           if (!response.headersSent && !response.writableEnded) {
@@ -1087,10 +1139,7 @@ class Hyperin {
     this.#activeRequests++
     const socket = rawRequest.socket as Socket & { _busy?: boolean }
     socket._busy = true
-    let finalized = false
     const finalizeRequest = () => {
-      if (finalized) return
-      finalized = true
       socket._busy = false
 
       this.#activeRequests--
@@ -1098,41 +1147,43 @@ class Hyperin {
         this.#drainResolve?.()
       }
     }
-    rawResponse.once('finish', finalizeRequest)
     rawResponse.once('close', finalizeRequest)
 
-    const request = rawRequest as Request
-    const response = rawResponse as Response
+    const request = useCustomHttpClasses
+      ? (rawRequest as Request)
+      : attachRequestMethods(rawRequest)
+    const response = useCustomHttpClasses
+      ? (rawResponse as Response)
+      : attachResponseMethods(rawResponse)
 
-    request.params ??= {} as Request['params']
-    request.files ??= {} as Request['files']
-    request.cookies ??= {}
-    request.signedCookies ??= {}
-    request.locals ??= {}
-
-    rawRequest.once('aborted', () => {
-      request.abort(new Error('Request aborted'))
-    })
-
-    // Expose app-level proxy trust settings to the request instance
+    // Expose app-level proxy trust settings to the request instance.
     request.locals.trustProxy = this.#trustProxyEnabled
-    const trustedForwardedHeaders = await shouldTrustForwardedHeaders(
-      request.socket?.remoteAddress,
-      this.#trustProxyEnabled
-    )
-    request.locals.trustedClientIp = await resolveTrustedClientIp(
-      request.socket?.remoteAddress,
-      request.headers['x-forwarded-for'],
-      this.#trustProxyEnabled,
-      trustedForwardedHeaders
-    )
-
-    if (trustedForwardedHeaders) {
-      request.locals.trustedForwardedProtocol = parseForwardedHeader(
-        request.headers['x-forwarded-proto']
-      )[0]
-    } else {
+    if (this.#trustProxyEnabled === false) {
+      request.locals.trustedClientIp =
+        normalizeIp(request.socket?.remoteAddress) ?? ''
       request.locals.trustedForwardedProtocol = undefined
+    } else {
+      const trustedForwardedHeadersResult =
+        this.#trustProxyResolver.shouldTrustForwardedHeaders(
+          request.socket?.remoteAddress
+        )
+      const trustedForwardedHeaders = isPromiseLike(
+        trustedForwardedHeadersResult
+      )
+        ? await trustedForwardedHeadersResult
+        : trustedForwardedHeadersResult
+      const trustedClientIpResult = this.#trustProxyResolver.resolveTrustedClientIp(
+        request.socket?.remoteAddress,
+        request.headers['x-forwarded-for'],
+        trustedForwardedHeaders
+      )
+      request.locals.trustedClientIp = isPromiseLike(trustedClientIpResult)
+        ? await trustedClientIpResult
+        : trustedClientIpResult
+
+      request.locals.trustedForwardedProtocol = trustedForwardedHeaders
+        ? parseForwardedHeader(request.headers['x-forwarded-proto'])[0]
+        : undefined
     }
 
     if (this.#xPoweredByEnabled && !response.hasHeader('X-Powered-By')) {
@@ -1152,7 +1203,8 @@ class Hyperin {
         .json({ statusCode: 404, message: 'Not Found' })
     }
 
-    request.params = match.params
+    request.params =
+      match.params === EMPTY_PARAMS ? ({} as Request['params']) : match.params
 
     const { handlers, middlewares } = match
     // It iterates through global middlewares followed by route handlers without creating a new array.
@@ -1277,12 +1329,7 @@ class Hyperin {
   // ──────────────────────────────────────────────
 
   listen(port: number, hostname?: string, callback?: () => void): Server {
-    const server = this.#bindServer(
-      createServer({
-        IncomingMessage: Request,
-        ServerResponse: Response
-      })
-    )
+    const server = this.#bindServer(createHyperinServer())
 
     const cb = callback || (() => {})
     if (hostname) {
@@ -1325,14 +1372,20 @@ class Hyperin {
       })
     }
 
+    const connectionCloser = this.#server as ServerConnectionCloser | null
+
     // Step 2 — destroy sockets that are idle (no request in flight).
     // Sockets currently serving a request are left open; they'll be
-    // cleaned up naturally when their response 'finish' event fires.
-    for (const socket of this.#openSockets) {
-      const s = socket as Socket & { _busy?: boolean }
-      if (!s._busy) {
-        socket.destroy()
-        this.#openSockets.delete(socket)
+    // cleaned up naturally when their response 'close' event fires.
+    if (connectionCloser?.closeIdleConnections) {
+      connectionCloser.closeIdleConnections()
+    } else {
+      for (const socket of this.#openSockets) {
+        const s = socket as Socket & { _busy?: boolean }
+        if (!s._busy) {
+          socket.destroy()
+          this.#openSockets.delete(socket)
+        }
       }
     }
 
@@ -1376,6 +1429,11 @@ class Hyperin {
   }
 
   #destroyOpenSockets(): void {
+    const connectionCloser = this.#server as ServerConnectionCloser | null
+    if (connectionCloser?.closeAllConnections) {
+      connectionCloser.closeAllConnections()
+    }
+
     for (const socket of this.#openSockets) socket.destroy()
     this.#openSockets.clear()
   }
@@ -1514,10 +1572,7 @@ export function hyperin(): Application {
   // This is necessary so that supertest(app) receives a real Server
   // and uses the proper Request/Response implementations, instead of
   // creating a generic http.createServer internally.
-  const server = createServer({
-    IncomingMessage: Request,
-    ServerResponse: Response
-  })
+  const server = createHyperinServer()
   core.attachServer(server)
 
   function use(handler: AnyErrorHandler): void
