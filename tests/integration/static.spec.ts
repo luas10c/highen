@@ -74,6 +74,35 @@ describe('serveStatic middleware', () => {
     expect(first.status).toBe(200)
     expect(etag).toBeTruthy()
     expect(second.status).toBe(304)
+    expect(second.headers.etag).toBe(etag)
+  })
+
+  test('handles HEAD without sending the file body', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'hello.txt'), 'oi')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+
+    const response: Response = await request(app).head('/public/hello.txt')
+
+    expect(response.status).toBe(200)
+    expect(response.headers['content-length']).toBe('2')
+    expect(response.text).toBeUndefined()
+  })
+
+  test('falls through for non-GET and non-HEAD methods', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'hello.txt'), 'oi')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+    app.post('/public/hello.txt', () => ({ ok: true }))
+
+    const response: Response = await request(app).post('/public/hello.txt')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ ok: true })
   })
 
   test('returns 400 for malformed encoded path', async () => {

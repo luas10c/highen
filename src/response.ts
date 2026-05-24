@@ -227,11 +227,7 @@ export class Response extends ServerResponse<Request> {
     }
 
     if (Buffer.isBuffer(body)) {
-      return endWithBufferBody(
-        this,
-        'application/octet-stream',
-        body
-      ) as this
+      return endWithBufferBody(this, 'application/octet-stream', body) as this
     }
 
     if (typeof body === 'object') {

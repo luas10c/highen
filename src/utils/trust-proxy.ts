@@ -43,7 +43,9 @@ type TrustedEntry =
 
 export type CompiledTrustProxy = {
   setting: TrustProxySetting
-  shouldTrustForwardedHeaders(remoteAddress: string | undefined): MaybePromise<boolean>
+  shouldTrustForwardedHeaders(
+    remoteAddress: string | undefined
+  ): MaybePromise<boolean>
   resolveTrustedClientIp(
     remoteAddress: string | undefined,
     forwardedFor: string | string[] | undefined,
@@ -232,14 +234,20 @@ export function createTrustProxyResolver(
     return {
       setting: trustProxy,
       shouldTrustForwardedHeaders: () => false,
-      resolveTrustedClientIp: (remoteAddress) => normalizeIp(remoteAddress) ?? ''
+      resolveTrustedClientIp: (remoteAddress) =>
+        normalizeIp(remoteAddress) ?? ''
     }
   }
 
   if (typeof trustProxy === 'number') {
     const trustedHops = trustProxy
-    const isTrustedHop = (address: string | undefined, hop: number): boolean => {
-      return Boolean(normalizeIp(address)) && trustedHops > 0 && hop < trustedHops
+    const isTrustedHop = (
+      address: string | undefined,
+      hop: number
+    ): boolean => {
+      return (
+        Boolean(normalizeIp(address)) && trustedHops > 0 && hop < trustedHops
+      )
     }
 
     return {
@@ -275,7 +283,9 @@ export function createTrustProxyResolver(
 
       const parsedAddress = parseIpBytes(normalizedAddress)
       for (let i = 0; i < entries.length; i++) {
-        if (matchesCompiledEntry(normalizedAddress, parsedAddress, entries[i]!)) {
+        if (
+          matchesCompiledEntry(normalizedAddress, parsedAddress, entries[i]!)
+        ) {
           return true
         }
       }
@@ -285,7 +295,8 @@ export function createTrustProxyResolver(
 
     return {
       setting: trustProxy,
-      shouldTrustForwardedHeaders: (remoteAddress) => isTrustedHop(remoteAddress),
+      shouldTrustForwardedHeaders: (remoteAddress) =>
+        isTrustedHop(remoteAddress),
       resolveTrustedClientIp: (remoteAddress, forwardedFor) => {
         const normalizedRemote = normalizeIp(remoteAddress)
         if (!normalizedRemote) return ''

@@ -43,6 +43,15 @@ export function pipeFile(
   const lastModified = stat.mtime.toUTCString()
   const etagValue = `"${stat.size}-${stat.mtimeMs}"`
 
+  response.setHeader('Last-Modified', lastModified)
+  response.setHeader(
+    'Cache-Control',
+    options.maxAge ? `public, max-age=${options.maxAge}` : 'no-cache'
+  )
+  if (options.etag) {
+    response.setHeader('ETag', etagValue)
+  }
+
   if (options.etag) {
     const ifNoneMatch = request.headers['if-none-match']
     if (ifNoneMatch && ifNoneMatch === etagValue) {
@@ -67,16 +76,13 @@ export function pipeFile(
 
   response.setHeader('Content-Type', mime)
   response.setHeader('Content-Length', stat.size)
-  response.setHeader('Last-Modified', lastModified)
-  response.setHeader(
-    'Cache-Control',
-    options.maxAge ? `public, max-age=${options.maxAge}` : 'no-cache'
-  )
-  if (options.etag) {
-    response.setHeader('ETag', etagValue)
-  }
 
   response.statusCode = 200
+  if (request.method === 'HEAD') {
+    response.end()
+    return
+  }
+
   const stream = createReadStream(filePath)
   stream.on('error', () => {
     if (!response.headersSent) response.statusCode = 500

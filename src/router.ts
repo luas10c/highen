@@ -163,7 +163,10 @@ function normalizeRoutePath(path: string): string {
 
 export class RadixRouter {
   private readonly root: TrieNode = createNode()
-  private readonly staticRoutes = new Map<HttpMethod, Map<string, MatchResult>>()
+  private readonly staticRoutes = new Map<
+    HttpMethod,
+    Map<string, MatchResult>
+  >()
   private readonly middlewares: Handler[] = []
   private readonly _errorMiddlewares: ErrorMiddleware[] = []
   private readonly _routes: [HttpMethod, string, Handler[]][] = []

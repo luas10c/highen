@@ -170,6 +170,7 @@ export async function parseMultipart(
   const boundaryDelimiter = Buffer.from(`\r\n--${boundary}`)
   const doubleCrlf = Buffer.from(DOUBLE_CRLF)
   const crlf = Buffer.from(CRLF)
+  const finalBoundarySuffix = Buffer.from('--')
   const trailingBytes = boundaryDelimiter.length
   const pendingFiles: Promise<void>[] = []
   let terminalError: Error | null = null
@@ -185,7 +186,7 @@ export async function parseMultipart(
   }
 
   let totalBytes = 0
-  let buffer = Buffer.alloc(0)
+  let buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0)
   let phase: 'start-boundary' | 'headers' | 'body' | 'after-boundary' | 'done' =
     'start-boundary'
   let currentPart: CurrentPart | null = null
@@ -483,7 +484,7 @@ export async function parseMultipart(
   try {
     for await (const incoming of request) {
       const chunk = Buffer.isBuffer(incoming)
-        ? Buffer.from(incoming)
+        ? incoming
         : Buffer.from(incoming as string)
 
       totalBytes += chunk.length
@@ -512,7 +513,7 @@ export async function parseMultipart(
             initialBoundary.length + 2
           )
 
-          if (suffix.equals(Buffer.from('--'))) {
+          if (suffix.equals(finalBoundarySuffix)) {
             phase = 'done'
             buffer = buffer.subarray(initialBoundary.length + 2)
             continue
@@ -590,7 +591,7 @@ export async function parseMultipart(
           if (buffer.length < 2) break
 
           const suffix = buffer.subarray(0, 2)
-          if (suffix.equals(Buffer.from('--'))) {
+          if (suffix.equals(finalBoundarySuffix)) {
             buffer = buffer.subarray(2)
             phase = 'done'
             continue

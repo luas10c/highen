@@ -6,6 +6,7 @@ import type { MultipartLimits, TypedMiddleware } from '#/types'
 
 const multipartMiddlewareKey = Symbol.for('hyperin.multipart.middleware')
 const multipartFieldsKey = Symbol.for('hyperin.multipart.fields')
+const BOUNDARY_PATTERN = /^[0-9A-Za-z'()+_,\-./:=? ]+$/
 
 export type FileInfo = {
   filename: string
@@ -191,6 +192,14 @@ export function multipart<
       return void response.status(400).json({
         statusCode: 400,
         error: 'Missing multipart boundary',
+        method: request.method
+      })
+    }
+
+    if (!BOUNDARY_PATTERN.test(boundary) || boundary.endsWith(' ')) {
+      return void response.status(400).json({
+        statusCode: 400,
+        error: 'Invalid multipart boundary',
         method: request.method
       })
     }

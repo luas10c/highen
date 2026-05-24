@@ -196,6 +196,23 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ value: 'abc' })
   })
 
+  test('json strips prototype pollution keys recursively', async () => {
+    const app = hyperin()
+    app.use(json())
+    app.post('/json', ({ request }) => request.body as JsonObject)
+
+    const response: Response = await request(app)
+      .post('/json')
+      .set('Content-Type', 'application/json')
+      .send(
+        '{"safe":true,"__proto__":{"polluted":true},"nested":{"constructor":{"prototype":{"polluted":true}},"ok":1}}'
+      )
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ safe: true, nested: { ok: 1 } })
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined()
+  })
+
   test('json verify can block request', async () => {
     const app = hyperin()
 
@@ -311,6 +328,23 @@ describe('body parsers', () => {
       user: { name: 'Ana', role: 'admin' },
       tags: ['a', 'b']
     })
+  })
+
+  test('urlencoded ignores prototype pollution keys', async () => {
+    const app = hyperin()
+    app.use(urlencoded({ extended: true }))
+    app.post('/form', ({ request }) => request.body as JsonObject)
+
+    const response: Response = await request(app)
+      .post('/form')
+      .set('Content-Type', 'application/x-www-form-urlencoded')
+      .send(
+        '__proto__[polluted]=true&constructor[prototype][polluted]=true&safe=value'
+      )
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ safe: 'value' })
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined()
   })
 
   test('urlencoded respects parameterLimit', async () => {

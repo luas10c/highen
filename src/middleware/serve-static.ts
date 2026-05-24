@@ -50,6 +50,11 @@ export function serveStatic(
   }
 
   return async ({ request, response, next }) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      await next()
+      return
+    }
+
     // request.path is relative to the mounted prefix, while request.url stays original.
     let urlPath: string
     try {

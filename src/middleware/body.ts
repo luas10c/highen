@@ -5,12 +5,41 @@ import {
   parseLimit
 } from '#/utils/body'
 
-import type { Request } from '#/request'
+import type { Request, RequestBody } from '#/request'
 import type { Response } from '#/response'
 import type { Middleware } from '#/types'
 
 function isUnsafePropertyKey(key: string): boolean {
   return key === '__proto__' || key === 'constructor' || key === 'prototype'
+}
+
+function createSafeRecord<T = unknown>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>
+}
+
+function isPlainObject(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function sanitizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      value[i] = sanitizeJsonValue(value[i])
+    }
+    return value
+  }
+
+  if (!value || typeof value !== 'object') return value
+  if (!isPlainObject(value)) return value
+
+  const safe = createSafeRecord()
+  for (const [key, nestedValue] of Object.entries(value)) {
+    if (isUnsafePropertyKey(key)) continue
+    safe[key] = sanitizeJsonValue(nestedValue)
+  }
+
+  return safe
 }
 
 export interface BodyParserOptions {
@@ -396,7 +425,7 @@ export function json(options: JsonOptions = {}): Middleware {
 
     // 8. Parseia
     try {
-      request.body = JSON.parse(text, reviver)
+      request.body = sanitizeJsonValue(JSON.parse(text, reviver)) as RequestBody
     } catch {
       return void response
         .status(400)
@@ -418,7 +447,7 @@ function parseSimple(
   text: string,
   parameterLimit: number
 ): Record<string, string | string[]> {
-  const result: Record<string, string | string[]> = {}
+  const result = createSafeRecord<string | string[]>()
   const pairs = text.split('&')
 
   if (pairs.length > parameterLimit) {
@@ -462,7 +491,7 @@ function parseExtended(
   maxDepth: number
 ): Record<string, unknown> {
   const flat = parseSimple(text, parameterLimit)
-  const result: Record<string, unknown> = {}
+  const result = createSafeRecord()
 
   for (const [rawKey, rawVal] of Object.entries(flat)) {
     const values = Array.isArray(rawVal) ? rawVal : [rawVal]
@@ -522,7 +551,7 @@ function assignDeep(
 
   // user[name] -> object
   if (!obj[head] || typeof obj[head] !== 'object') {
-    obj[head] = {}
+    obj[head] = createSafeRecord()
   }
 
   assignDeep(

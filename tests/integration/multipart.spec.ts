@@ -156,6 +156,28 @@ describe('multipart middleware', () => {
     })
   })
 
+  test('returns 400 when boundary is invalid', async () => {
+    const app = hyperin()
+
+    app.use(multipart())
+    app.post(
+      '/upload',
+      ({ request }) => request.body as Record<string, unknown>
+    )
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=invalid@boundary')
+      .send('abc')
+
+    expect(response.status).toBe(400)
+    expect(response.body).toEqual({
+      statusCode: 400,
+      error: 'Invalid multipart boundary',
+      method: 'POST'
+    })
+  })
+
   test('returns 413 when multipart body exceeds configured limit', async () => {
     const app = hyperin()
 
