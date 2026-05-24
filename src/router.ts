@@ -1,4 +1,3 @@
-import type { Request } from './request'
 import type { ErrorMiddleware, Handler } from './types'
 
 export type { ErrorMiddleware, Handler } from './types'
@@ -9,21 +8,6 @@ export type { ErrorMiddleware, Handler } from './types'
 
 /** Symbol used to mark a function as an error middleware. */
 export const ERROR_MIDDLEWARE_SYMBOL = Symbol.for('hyperin.errorMiddleware')
-
-/**
- * Marks `fn` as an error middleware so it is routed to the error handler chain.
- *
- * @example
- * app.use(errorMiddleware(({ error, request, response }) => {
- *   response.status(500).json({ error: error.message })
- * }))
- */
-export function errorMiddleware<TRequest extends Request = Request>(
-  fn: ErrorMiddleware<TRequest>
-): ErrorMiddleware<TRequest> {
-  ;(fn as unknown as Record<symbol, boolean>)[ERROR_MIDDLEWARE_SYMBOL] = true
-  return fn
-}
 
 export type HttpMethod =
   | 'GET'

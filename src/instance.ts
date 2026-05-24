@@ -9,7 +9,7 @@ import type { Socket } from 'node:net'
 
 import { Request, attachRequestMethods } from './request'
 import { Response, attachResponseMethods } from './response'
-import { EMPTY_PARAMS, errorMiddleware, RadixRouter } from './router'
+import { EMPTY_PARAMS, RadixRouter } from './router'
 import { validate } from './validation'
 import {
   describeOperation,
@@ -36,7 +36,7 @@ import type {
   TypedMiddleware
 } from './types'
 
-export const HYPERIN_CORE = Symbol.for('hyperin.core')
+const HYPERIN_CORE = Symbol.for('hyperin.core')
 
 export type HttpMethod =
   | 'GET'
@@ -1575,7 +1575,6 @@ class Hyperin {
 }
 
 export type Instance = Application
-export { errorMiddleware }
 
 type RouteMethodName =
   | 'get'
