@@ -7,7 +7,7 @@
     "performance",
     "secure"
   ],
-  "version": "0.0.1-beta.11",
+  "version": "0.1.0",
   "files": [
     "dist",
     "README.md",
