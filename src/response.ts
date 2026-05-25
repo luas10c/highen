@@ -100,11 +100,38 @@ function resolveContentType(
   return response.getHeader('Content-Type') ?? fallback
 }
 
+function statusDisallowsBody(statusCode: number): boolean {
+  return (
+    (statusCode >= 100 && statusCode < 200) ||
+    statusCode === 204 ||
+    statusCode === 205 ||
+    statusCode === 304
+  )
+}
+
+function endWithoutBody(response: Response): Response {
+  response.removeHeader('Content-Type')
+
+  if (response.statusCode === 205) {
+    response.setHeader('Content-Length', '0')
+  } else {
+    response.removeHeader('Content-Length')
+  }
+
+  response.end()
+  initResponseState(response).sent = true
+  return response
+}
+
 function endWithStringBody(
   response: Response,
   contentType: string,
   value: string
 ): Response {
+  if (statusDisallowsBody(response.statusCode)) {
+    return endWithoutBody(response)
+  }
+
   response.setHeader('Content-Type', resolveContentType(response, contentType))
   response.setHeader('Content-Length', byteLength(value))
   response.end(value)
@@ -117,6 +144,10 @@ function endWithBufferBody(
   contentType: string,
   value: Buffer
 ): Response {
+  if (statusDisallowsBody(response.statusCode)) {
+    return endWithoutBody(response)
+  }
+
   response.setHeader('Content-Type', resolveContentType(response, contentType))
   response.setHeader('Content-Length', value.length)
   response.end(value)

@@ -74,4 +74,55 @@ describe('Response integration', () => {
     expect(Buffer.isBuffer(response.body)).toBe(true)
     expect((response.body as Buffer).toString('utf8')).toBe('abc')
   })
+
+  test('HEAD requests reuse GET routes without sending a body', async () => {
+    const app = hyperin()
+
+    app.get('/head-fallback', () => 'payload')
+
+    const response: Response = await request(app).head('/head-fallback')
+
+    expect(response.status).toBe(200)
+    expect(response.headers['content-length']).toBe(String(Buffer.byteLength('payload')))
+    expect(response.text).toBeUndefined()
+  })
+
+  test('204 responses do not send a body', async () => {
+    const app = hyperin()
+
+    app.get('/no-content', ({ response }) => {
+      response.status(204).send('should-not-be-sent')
+    })
+
+    const response: Response = await request(app).get('/no-content')
+
+    expect(response.status).toBe(204)
+    expect(response.text).toBe('')
+  })
+
+  test('205 responses do not send a body', async () => {
+    const app = hyperin()
+
+    app.get('/reset-content', ({ response }) => {
+      response.status(205).json({ ignored: true })
+    })
+
+    const response: Response = await request(app).get('/reset-content')
+
+    expect(response.status).toBe(205)
+    expect(response.text).toBe('')
+  })
+
+  test('304 responses do not send a body', async () => {
+    const app = hyperin()
+
+    app.get('/not-modified', ({ response }) => {
+      response.status(304).html('<h1>ignored</h1>')
+    })
+
+    const response: Response = await request(app).get('/not-modified')
+
+    expect(response.status).toBe(304)
+    expect(response.text).toBe('')
+  })
 })

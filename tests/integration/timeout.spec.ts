@@ -3,6 +3,8 @@ import { setTimeout } from 'node:timers/promises'
 import request, { type Response } from 'supertest'
 
 import hyperin from '#/instance'
+import { json } from '#/middleware/body'
+import { compress } from '#/middleware/compress'
 import { timeout } from '#/middleware/timeout'
 
 describe('timeout middleware', () => {
@@ -86,5 +88,42 @@ describe('timeout middleware', () => {
 
     expect(response.status).toBe(408)
     expect(completed).toBe(false)
+  })
+
+  test('still times out correctly when combined with body parsing', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 20 }))
+    app.use(json())
+    app.post('/slow-json', async ({ request }) => {
+      await setTimeout(50)
+      return request.body
+    })
+
+    const response: Response = await request(app)
+      .post('/slow-json')
+      .set('Content-Type', 'application/json')
+      .send({ hello: 'world' })
+
+    expect(response.status).toBe(408)
+    expect(response.body).toEqual({ error: 'Request Timeout' })
+  })
+
+  test('still times out correctly when combined with compression', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 20 }))
+    app.use(compress({ encodings: ['gzip'], threshold: 1 }))
+    app.get('/slow-compressed', async () => {
+      await setTimeout(50)
+      return 'too-late'
+    })
+
+    const response: Response = await request(app)
+      .get('/slow-compressed')
+      .set('Accept-Encoding', 'gzip')
+
+    expect(response.status).toBe(408)
+    expect(response.body).toEqual({ error: 'Request Timeout' })
   })
 })

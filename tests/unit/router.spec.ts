@@ -211,6 +211,26 @@ describe('RadixRouter', () => {
     expect(match?.handlers).toEqual([])
   })
 
+  test('snapshots middlewares present when the route is registered', () => {
+    const router = new RadixRouter()
+    const firstMiddleware: Handler = () => undefined
+    const secondMiddleware: Handler = () => undefined
+    const firstHandler: Handler = () => undefined
+    const secondHandler: Handler = () => undefined
+
+    router.use(firstMiddleware)
+    router.add('GET', '/first', [firstHandler])
+
+    router.use(secondMiddleware)
+    router.add('GET', '/second', [secondHandler])
+
+    expect(router.match('GET', '/first')?.middlewares).toEqual([firstMiddleware])
+    expect(router.match('GET', '/second')?.middlewares).toEqual([
+      firstMiddleware,
+      secondMiddleware
+    ])
+  })
+
   test('detects error middleware by signature', () => {
     const router = new RadixRouter()
     const errorMw = ({ error, next }: { error: Error; next: () => void }) => {

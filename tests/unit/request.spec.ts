@@ -73,4 +73,14 @@ describe('Request', () => {
 
     expect(signal.aborted).toBe(true)
   })
+
+  test('does not register duplicate aborted listeners when signal is accessed repeatedly', () => {
+    const request = createRequest('/slow')
+
+    void request.signal
+    void request.signal
+    void request.signal
+
+    expect(request.listenerCount('aborted')).toBe(1)
+  })
 })

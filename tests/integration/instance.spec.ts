@@ -105,6 +105,129 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ status: 'ok' })
   })
 
+  test('mount preserves sub-app middlewares for mounted routes', async () => {
+    const app = createInstance()
+    const sub = createInstance()
+
+    sub.use(({ request, next }) => {
+      request.locals.fromSubMiddleware = true
+      return next()
+    })
+
+    sub.get('/health', ({ request }) => ({
+      status: 'ok',
+      fromSubMiddleware: request.locals.fromSubMiddleware
+    }))
+
+    app.mount('/api', sub)
+
+    const response: Response = await request(app).get('/api/health')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({
+      status: 'ok',
+      fromSubMiddleware: true
+    })
+  })
+
+  test('mount preserves sub-app error middlewares for mounted routes', async () => {
+    const app = createInstance()
+    const sub = createInstance()
+
+    sub.get('/boom', () => {
+      throw Object.assign(new Error('mounted failure'), { statusCode: 418 })
+    })
+
+    sub.use(({ error, response }) => {
+      response.status(418).json({ source: 'sub-app', message: error.message })
+    })
+
+    app.mount('/api', sub)
+
+    const response: Response = await request(app).get('/api/boom')
+
+    expect(response.status).toBe(418)
+    expect(response.body).toEqual({
+      source: 'sub-app',
+      message: 'mounted failure'
+    })
+  })
+
+  test('supports nested mounted applications', async () => {
+    const app = createInstance()
+    const api = createInstance()
+    const admin = createInstance()
+
+    admin.get('/health', () => ({ ok: true }))
+    api.mount('/admin', admin)
+    app.mount('/api', api)
+
+    const response: Response = await request(app).get('/api/admin/health')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ ok: true })
+  })
+
+  test('runs parent and mounted middlewares in a stable order', async () => {
+    const app = createInstance()
+    const sub = createInstance()
+    const calls: string[] = []
+
+    app.use(async ({ next }) => {
+      calls.push('parent-before')
+      await next()
+      calls.push('parent-after')
+    })
+
+    sub.use(async ({ next }) => {
+      calls.push('sub-before')
+      await next()
+      calls.push('sub-after')
+    })
+
+    sub.get('/users', () => {
+      calls.push('route')
+      return { ok: true }
+    })
+
+    app.mount('/api', sub)
+
+    const response: Response = await request(app).get('/api/users')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ ok: true })
+    expect(calls).toEqual([
+      'parent-before',
+      'sub-before',
+      'route',
+      'sub-after',
+      'parent-after'
+    ])
+  })
+
+  test('continues the chain when a sync middleware calls next without returning it', async () => {
+    const app = createInstance()
+    const calls: string[] = []
+
+    app.use(({ next }) => {
+      calls.push('mw-before')
+      void next()
+      calls.push('mw-after-sync')
+    })
+
+    app.get('/sync-next', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      calls.push('route')
+      return { ok: true }
+    })
+
+    const response: Response = await request(app).get('/sync-next')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ ok: true })
+    expect(calls).toEqual(['mw-before', 'mw-after-sync', 'route'])
+  })
+
   test('validates route params declared as a schema field map', async () => {
     const app = createInstance()
 
@@ -596,6 +719,32 @@ describe('Instance integration', () => {
     expect(exitSpy).toHaveBeenCalledWith(3)
   })
 
+  test('graceful replaces previous process signal handlers instead of accumulating them', () => {
+    const app = createInstance()
+    const onceSpy = jest
+      .spyOn(process, 'once')
+      .mockImplementation(((_event, _listener) => process) as never)
+    const removeListenerSpy = jest
+      .spyOn(process, 'removeListener')
+      .mockImplementation(((_event, _listener) => process) as never)
+
+    app.graceful({ autoExit: false, signals: ['SIGTERM', 'SIGINT'] })
+    app.graceful({ autoExit: false, signals: ['SIGTERM'] })
+
+    expect(onceSpy).toHaveBeenCalledTimes(3)
+    expect(removeListenerSpy).toHaveBeenCalledTimes(2)
+    expect(removeListenerSpy).toHaveBeenNthCalledWith(
+      1,
+      'SIGTERM',
+      expect.any(Function)
+    )
+    expect(removeListenerSpy).toHaveBeenNthCalledWith(
+      2,
+      'SIGINT',
+      expect.any(Function)
+    )
+  })
+
   test('gracefulExit propagates onGracefulExit errors when autoExit is false', async () => {
     const app = createInstance()
 
@@ -736,6 +885,44 @@ describe('Instance integration', () => {
       statusCode: 500,
       message: 'Internal Server Error'
     })
+  })
+
+  test('returns 405 with Allow header when path exists for other methods', async () => {
+    const app = createInstance()
+
+    app.get('/users', () => ({ ok: true }))
+    app.post('/users', () => ({ created: true }))
+
+    const response: Response = await request(app).delete('/users')
+
+    expect(response.status).toBe(405)
+    expect(response.headers.allow).toBe('GET, HEAD, POST')
+    expect(response.body).toEqual({
+      statusCode: 405,
+      message: 'Method Not Allowed'
+    })
+  })
+
+  test('does not try to rewrite the response after headers were already sent', async () => {
+    const app = createInstance()
+
+    app.get('/partial-error', ({ response }) => {
+      response.write('partial')
+      throw new Error('after headers sent')
+    })
+
+    const response = await request(app)
+      .get('/partial-error')
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = []
+        res.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
+        res.on('end', () => callback(null, Buffer.concat(chunks).toString('utf8')))
+        res.on('error', callback)
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body).toBe('partial')
   })
 
   test('returns 404 when route does not exist', async () => {

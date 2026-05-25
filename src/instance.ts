@@ -662,6 +662,15 @@ function supportsCustomHttpClasses(): boolean {
 }
 
 const useCustomHttpClasses = supportsCustomHttpClasses()
+const HTTP_METHODS_FOR_DISCOVERY: HttpMethod[] = [
+  'GET',
+  'HEAD',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+  'OPTIONS'
+]
 
 function createHyperinServer(): Server<typeof Request, typeof Response> {
   if (!useCustomHttpClasses) {
@@ -929,11 +938,21 @@ class Hyperin {
       throw new TypeError('mount() expects an app created by hyperin()')
     }
 
+    const targetMiddlewares = target.getMiddlewaresSnapshot()
+    if (targetMiddlewares.length > 0) {
+      this.use(prefix, ...targetMiddlewares)
+    }
+
     for (const [method, path, handlers] of target.#getRoutes()) {
       const fullPath = prefix + path
       this.#router.add(method, fullPath, handlers)
       this.#notifyRouteObservers(method, fullPath, handlers)
     }
+
+    for (const errorMiddleware of target.getErrorMiddlewaresSnapshot()) {
+      this.use(errorMiddleware)
+    }
+
     return this
   }
 
@@ -1000,6 +1019,10 @@ class Hyperin {
     return [...this.#router.middlewaresList]
   }
 
+  getErrorMiddlewaresSnapshot(): AnyErrorHandler[] {
+    return [...this.#router.errorMiddlewares] as AnyErrorHandler[]
+  }
+
   onMiddlewareRegistered(observer: MiddlewareObserver): () => void {
     this.#middlewareObservers.add(observer)
     return () => this.#middlewareObservers.delete(observer)
@@ -1061,12 +1084,44 @@ class Hyperin {
   }
 
   #writeErrorResponse(response: Response, error: Error): void {
-    if (response.sent || response.writableEnded) return
+    if (response.writableEnded) return
+
+    if (response.headersSent) {
+      response.end()
+      return
+    }
+
+    if (response.sent) return
 
     const statusCode =
       (error as unknown as { statusCode?: number }).statusCode ?? 500
     const message = statusCode >= 500 ? 'Internal Server Error' : error.message
     response.status(statusCode).json({ statusCode, message })
+  }
+
+  #clearSignalHandlers(): void {
+    for (const { signal, handler } of this.#signalHandlers) {
+      process.removeListener(signal, handler)
+    }
+
+    this.#signalHandlers = []
+  }
+
+  #getAllowedMethods(path: string): string[] {
+    const allowed = new Set<string>()
+
+    for (const method of HTTP_METHODS_FOR_DISCOVERY) {
+      const match = this.#router.match(method, path)
+      if (match?.matched) {
+        allowed.add(method)
+      }
+    }
+
+    if (allowed.has('GET')) {
+      allowed.add('HEAD')
+    }
+
+    return HTTP_METHODS_FOR_DISCOVERY.filter((method) => allowed.has(method))
   }
 
   #bindServer(server: Server): Server {
@@ -1220,6 +1275,16 @@ class Hyperin {
     const match = this.#router.match(method, path)
 
     if (!match) {
+      const allowedMethods = this.#getAllowedMethods(path)
+
+      if (allowedMethods.length > 0) {
+        response.setHeader('Allow', allowedMethods.join(', '))
+        return void response.status(405).json({
+          statusCode: 405,
+          message: 'Method Not Allowed'
+        })
+      }
+
       return void response
         .status(404)
         .json({ statusCode: 404, message: 'Not Found' })
@@ -1246,6 +1311,22 @@ class Hyperin {
     const dispatchNext = (): Promise<void> | void => {
       while (idx < total) {
         const handler = idx < mLen ? middlewares[idx++] : handlers[idx++ - mLen]
+        let handlerNextPromise: Promise<void> | null = null
+
+        context.next = (error?: Error): Promise<void> => {
+          if (error) {
+            const errorPromise = dispatchError(error)
+            handlerNextPromise = errorPromise
+            return errorPromise
+          }
+
+          const nextResult = dispatchNext()
+          const nextPromise = isPromiseLike(nextResult)
+            ? nextResult
+            : Promise.resolve()
+          handlerNextPromise = nextPromise
+          return nextPromise
+        }
 
         let result: unknown
         try {
@@ -1258,12 +1339,16 @@ class Hyperin {
           return Promise.resolve(result).then(
             (value) => {
               this.#writeHandlerResult(response, value)
+              return handlerNextPromise ?? undefined
             },
             (err) => dispatchError(err as Error)
           )
         }
 
         this.#writeHandlerResult(response, result)
+        if (handlerNextPromise) {
+          return handlerNextPromise
+        }
         return
       }
 
@@ -1271,17 +1356,6 @@ class Hyperin {
         response.status(404).json({ statusCode: 404, message: 'Not Found' })
       }
     }
-
-    const next = (error?: Error): Promise<void> => {
-      if (error) {
-        return dispatchError(error)
-      }
-
-      const result = dispatchNext()
-      return isPromiseLike(result) ? result : Promise.resolve()
-    }
-
-    context.next = next
 
     await this.#requestContext.run({ active: true }, async () => {
       const initialResult = dispatchNext()
@@ -1547,6 +1621,7 @@ class Hyperin {
    * app.graceful({ timeout: 15_000, onShutdown: () => db.close() })
    */
   graceful(options: ShutdownOptions = {}): this {
+    this.#clearSignalHandlers()
     this.#gracefulOptions = { ...this.#gracefulOptions, ...options }
     const signals =
       options.signals ?? (['SIGTERM', 'SIGINT'] as NodeJS.Signals[])

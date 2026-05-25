@@ -31,6 +31,48 @@ export const mimeTypes: Record<string, string> = {
   '.gz': 'application/gzip'
 } as const
 
+type ByteRange = {
+  start: number
+  end: number
+}
+
+function parseRangeHeader(value: string, size: number): ByteRange | null {
+  if (!value.startsWith('bytes=')) return null
+
+  const rangeValue = value.slice(6).trim()
+  if (rangeValue.includes(',')) return null
+
+  const separator = rangeValue.indexOf('-')
+  if (separator === -1) return null
+
+  const rawStart = rangeValue.slice(0, separator).trim()
+  const rawEnd = rangeValue.slice(separator + 1).trim()
+
+  if (!rawStart && !rawEnd) return null
+
+  if (!rawStart) {
+    const suffixLength = Number.parseInt(rawEnd, 10)
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) return null
+    if (suffixLength >= size) return { start: 0, end: size - 1 }
+    return { start: size - suffixLength, end: size - 1 }
+  }
+
+  const start = Number.parseInt(rawStart, 10)
+  if (!Number.isFinite(start) || start < 0 || start >= size) return null
+
+  if (!rawEnd) {
+    return { start, end: size - 1 }
+  }
+
+  const end = Number.parseInt(rawEnd, 10)
+  if (!Number.isFinite(end) || end < start) return null
+
+  return {
+    start,
+    end: Math.min(end, size - 1)
+  }
+}
+
 export function pipeFile(
   filePath: string,
   stat: Stats,
@@ -74,16 +116,40 @@ export function pipeFile(
     }
   }
 
+  response.setHeader('Accept-Ranges', 'bytes')
   response.setHeader('Content-Type', mime)
-  response.setHeader('Content-Length', stat.size)
 
-  response.statusCode = 200
+  const rangeHeader = request.headers.range
+  const rangeValue = Array.isArray(rangeHeader) ? rangeHeader[0] : rangeHeader
+  const range = rangeValue ? parseRangeHeader(rangeValue, stat.size) : null
+
+  if (rangeValue && !range) {
+    response.statusCode = 416
+    response.setHeader('Content-Range', `bytes */${stat.size}`)
+    response.setHeader('Content-Length', '0')
+    response.end()
+    return
+  }
+
+  const start = range?.start ?? 0
+  const end = range?.end ?? stat.size - 1
+  const contentLength = end - start + 1
+
+  response.setHeader('Content-Length', contentLength)
+
+  if (range) {
+    response.statusCode = 206
+    response.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`)
+  } else {
+    response.statusCode = 200
+  }
+
   if (request.method === 'HEAD') {
     response.end()
     return
   }
 
-  const stream = createReadStream(filePath)
+  const stream = createReadStream(filePath, range ? { start, end } : undefined)
   stream.on('error', () => {
     if (!response.headersSent) response.statusCode = 500
     response.end()

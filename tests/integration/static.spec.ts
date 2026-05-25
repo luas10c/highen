@@ -91,6 +91,39 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBeUndefined()
   })
 
+  test('supports byte range requests', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'hello.txt'), 'hello world')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+
+    const response: Response = await request(app)
+      .get('/public/hello.txt')
+      .set('Range', 'bytes=0-4')
+
+    expect(response.status).toBe(206)
+    expect(response.headers['accept-ranges']).toBe('bytes')
+    expect(response.headers['content-range']).toBe('bytes 0-4/11')
+    expect(response.headers['content-length']).toBe('5')
+    expect(response.text).toBe('hello')
+  })
+
+  test('returns 416 for invalid byte ranges', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'hello.txt'), 'hello world')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+
+    const response: Response = await request(app)
+      .get('/public/hello.txt')
+      .set('Range', 'bytes=999-1000')
+
+    expect(response.status).toBe(416)
+    expect(response.headers['content-range']).toBe('bytes */11')
+  })
+
   test('falls through for non-GET and non-HEAD methods', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'oi')

@@ -24,8 +24,13 @@ interface TrieNode {
   paramChild: TrieNode | null
   wildcardChild: TrieNode | null
   paramName: string | null
-  handlers: Map<HttpMethod, Handler[]>
+  handlers: Map<HttpMethod, RouteRecord>
   isEnd: boolean
+}
+
+interface RouteRecord {
+  handlers: Handler[]
+  middlewares: Handler[]
 }
 
 function createNode(): TrieNode {
@@ -181,6 +186,7 @@ export class RadixRouter {
   add(method: HttpMethod, path: string, handlers: Handler[]): void {
     path = normalizeRoutePath(path)
     this._routes.push([method, path, handlers])
+    const middlewaresSnapshot = [...this.middlewares]
 
     if (!isDynamicPath(path)) {
       let routesByMethod = this.staticRoutes.get(method)
@@ -192,7 +198,7 @@ export class RadixRouter {
 
       routesByMethod.set(path, {
         handlers,
-        middlewares: this.middlewares,
+        middlewares: middlewaresSnapshot,
         params: EMPTY_PARAMS,
         matched: true
       })
@@ -229,7 +235,10 @@ export class RadixRouter {
     })
 
     node.isEnd = true
-    node.handlers.set(method, handlers)
+    node.handlers.set(method, {
+      handlers,
+      middlewares: middlewaresSnapshot
+    })
   }
 
   match(method: string, path: string): MatchResult | null {
@@ -265,14 +274,14 @@ export class RadixRouter {
 
     const dynamicMatch = this.#traverse(method, path)
 
-    const routeHandlers = dynamicMatch
-      ? this.#getNodeHandlers(dynamicMatch.node, method)
+    const routeRecord = dynamicMatch
+      ? this.#getNodeRoute(dynamicMatch.node, method)
       : null
 
-    if (dynamicMatch && routeHandlers) {
+    if (dynamicMatch && routeRecord) {
       return {
-        handlers: routeHandlers,
-        middlewares: this.middlewares,
+        handlers: routeRecord.handlers,
+        middlewares: routeRecord.middlewares,
         params: this.#buildParams(
           dynamicMatch.paramHead,
           dynamicMatch.paramCount
@@ -293,7 +302,7 @@ export class RadixRouter {
     return null
   }
 
-  #getNodeHandlers(node: TrieNode, method: string): Handler[] | null {
+  #getNodeRoute(node: TrieNode, method: string): RouteRecord | null {
     if (!node.isEnd) return null
 
     return (
@@ -318,7 +327,7 @@ export class RadixRouter {
       while (start < path.length && path.charCodeAt(start) === 47) start++
 
       if (start >= path.length) {
-        if (this.#getNodeHandlers(node, method)) {
+        if (this.#getNodeRoute(node, method)) {
           return state
         }
 
