@@ -11,7 +11,7 @@ import prettier from 'eslint-plugin-prettier'
 import jest from 'eslint-plugin-jest'
 
 export default defineConfig([
-  globalIgnores(['node_modules', 'dist', 'coverage']),
+  globalIgnores(['node_modules', 'dist', 'docs', 'coverage']),
   js.configs.recommended,
   ts.configs.recommended,
   {

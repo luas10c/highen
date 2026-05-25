@@ -103,7 +103,6 @@ Supported Standard Schema libraries include:
 Use the built-in logger to emit structured events with custom levels, metadata, and async transports.
 
 ```ts
-
 import { hyperin } from 'hyperin'
 import { createLogger } from 'hyperin/logger'
 
@@ -120,7 +119,7 @@ const logger = createLogger({
 })
 
 app.get('/', async function () {
-  logger.trace('Get all the data.', { })
+  logger.trace('Get all the data.', {})
 
   return {
     message: 'Hello, World!'

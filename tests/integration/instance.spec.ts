@@ -723,10 +723,10 @@ describe('Instance integration', () => {
     const app = createInstance()
     const onceSpy = jest
       .spyOn(process, 'once')
-      .mockImplementation(((_event, _listener) => process) as never)
+      .mockImplementation((() => process) as never)
     const removeListenerSpy = jest
       .spyOn(process, 'removeListener')
-      .mockImplementation(((_event, _listener) => process) as never)
+      .mockImplementation((() => process) as never)
 
     app.graceful({ autoExit: false, signals: ['SIGTERM', 'SIGINT'] })
     app.graceful({ autoExit: false, signals: ['SIGTERM'] })
@@ -917,7 +917,9 @@ describe('Instance integration', () => {
       .parse((res, callback) => {
         const chunks: Buffer[] = []
         res.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
-        res.on('end', () => callback(null, Buffer.concat(chunks).toString('utf8')))
+        res.on('end', () =>
+          callback(null, Buffer.concat(chunks).toString('utf8'))
+        )
         res.on('error', callback)
       })
 

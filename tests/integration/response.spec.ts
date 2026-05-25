@@ -83,7 +83,9 @@ describe('Response integration', () => {
     const response: Response = await request(app).head('/head-fallback')
 
     expect(response.status).toBe(200)
-    expect(response.headers['content-length']).toBe(String(Buffer.byteLength('payload')))
+    expect(response.headers['content-length']).toBe(
+      String(Buffer.byteLength('payload'))
+    )
     expect(response.text).toBeUndefined()
   })
 

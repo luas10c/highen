@@ -224,7 +224,9 @@ describe('RadixRouter', () => {
     router.use(secondMiddleware)
     router.add('GET', '/second', [secondHandler])
 
-    expect(router.match('GET', '/first')?.middlewares).toEqual([firstMiddleware])
+    expect(router.match('GET', '/first')?.middlewares).toEqual([
+      firstMiddleware
+    ])
     expect(router.match('GET', '/second')?.middlewares).toEqual([
       firstMiddleware,
       secondMiddleware
