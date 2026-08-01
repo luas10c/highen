@@ -6,7 +6,7 @@ import type { MultipartLimits, TypedMiddleware } from '#/types'
 
 const multipartMiddlewareKey = Symbol.for('hyperin.multipart.middleware')
 const multipartFieldsKey = Symbol.for('hyperin.multipart.fields')
-const BOUNDARY_PATTERN = /^[0-9A-Za-z'()+_,\-./:=? ]+$/
+const BOUNDARY_PATTERN = /^[\w'()+,\-./:=? ]+$/
 
 export type FileInfo = {
   filename: string
@@ -58,33 +58,33 @@ type MultipartFieldRules = {
   mimeTypes?: string[]
 }
 
-export type MultipartFieldConfig =
-  | ({
-      kind: 'single'
-      /**
+export type MultipartFieldConfig
+  = | ({
+    kind: 'single'
+    /**
        * Maximum size, in bytes, allowed for the single file in this field.
        *
        * When omitted, the file can have any size.
        */
-      maxFileSize?: number
-    } & MultipartFieldRules)
+    maxFileSize?: number
+  } & MultipartFieldRules)
   | ({
-      kind: 'array'
-      /**
+    kind: 'array'
+    /**
        * Maximum number of files allowed in this field.
        *
        * When omitted, this field accepts any number of files.
        */
-      maxFiles?: number
-      /**
+    maxFiles?: number
+    /**
        * Maximum size, in bytes, allowed for each file in this field.
        *
        * When omitted, each file can have any size.
        * When both `maxFiles` and `maxFileSize` are defined, the field total
        * size is derived automatically from `maxFileSize * maxFiles`.
        */
-      maxFileSize?: number
-    } & MultipartFieldRules)
+    maxFileSize?: number
+  } & MultipartFieldRules)
 
 export type MultipartFieldMap = Record<string, MultipartFieldConfig>
 
@@ -99,17 +99,17 @@ export type MultipartFiles<
 > = undefined extends TFields
   ? Record<string, TFile | TFile[]>
   : {
-      [TKey in keyof TFields as TFields[TKey] extends { required: false }
-        ? never
-        : TKey]: MultipartFileField<TFields[TKey] & MultipartFieldConfig, TFile>
-    } & {
-      [TKey in keyof TFields as TFields[TKey] extends { required: false }
-        ? TKey
-        : never]?: MultipartFileField<
+    [TKey in keyof TFields as TFields[TKey] extends { required: false }
+      ? never
+      : TKey]: MultipartFileField<TFields[TKey] & MultipartFieldConfig, TFile>
+  } & {
+    [TKey in keyof TFields as TFields[TKey] extends { required: false }
+      ? TKey
+      : never]?: MultipartFileField<
         TFields[TKey] & MultipartFieldConfig,
         TFile
-      >
-    }
+    >
+  }
 
 export interface MultipartStreamOptions {
   /**
@@ -230,10 +230,10 @@ export function multipart<
       request.body = fields
       request.files = files
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Multipart parsing failed'
-      const statusCode =
-        typeof err === 'object' && err !== null && 'status' in err
+      const message
+        = err instanceof Error ? err.message : 'Multipart parsing failed'
+      const statusCode
+        = typeof err === 'object' && err !== null && 'status' in err
           ? ((err as { status?: number }).status ?? 400)
           : 400
 
@@ -254,10 +254,10 @@ export function multipart<
     await next()
   }
 
-  ;(middleware as unknown as Record<symbol, true>)[multipartMiddlewareKey] =
-    true
-  ;(middleware as unknown as Record<symbol, unknown>)[multipartFieldsKey] =
-    options.fields
+  ;(middleware as unknown as Record<symbol, true>)[multipartMiddlewareKey]
+    = true
+  ;(middleware as unknown as Record<symbol, unknown>)[multipartFieldsKey]
+    = options.fields
   return middleware as TypedMiddleware<
     Request,
     {

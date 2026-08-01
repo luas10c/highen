@@ -112,16 +112,16 @@ function setHeaderIfAbsent(
 }
 
 export function security(options: SecurityOptions = {}): Middleware {
-  const hsts =
-    options.hsts === false ? false : { ...DEFAULT_HSTS, ...options.hsts }
+  const hsts
+    = options.hsts === false ? false : { ...DEFAULT_HSTS, ...options.hsts }
 
   return async ({ request, response, next }) => {
     if (options.contentSecurityPolicy !== false) {
       setHeaderIfAbsent(
         response,
         'Content-Security-Policy',
-        options.contentSecurityPolicy ??
-          "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'"
+        options.contentSecurityPolicy
+        ?? 'default-src \'self\'; base-uri \'self\'; form-action \'self\'; frame-ancestors \'self\'; object-src \'none\''
       )
     }
 

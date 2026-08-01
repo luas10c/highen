@@ -119,10 +119,10 @@ function draft07OnlyObjectSchema(
   }
 }
 
-type TestSchema =
-  | ReturnType<typeof stringSchema>
-  | ReturnType<typeof optionalStringSchema>
-  | ReturnType<typeof numberSchema>
+type TestSchema
+  = | ReturnType<typeof stringSchema>
+    | ReturnType<typeof optionalStringSchema>
+    | ReturnType<typeof numberSchema>
 
 function objectSchema(
   properties: Record<string, TestSchema>,

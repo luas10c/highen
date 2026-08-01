@@ -498,7 +498,7 @@ describe('Instance integration', () => {
     const address = server.address()
     const port = typeof address === 'object' && address ? address.port : 0
 
-    const responsePromise = new Promise<{ status: number; body: string }>(
+    const responsePromise = new Promise<{ status: number, body: string }>(
       (resolve, reject) => {
         const req = sendHttpRequest(
           {
@@ -951,7 +951,7 @@ describe('Instance integration', () => {
     const port = typeof address === 'object' && address ? address.port : 0
 
     try {
-      const response = await new Promise<{ status: number; body: string }>(
+      const response = await new Promise<{ status: number, body: string }>(
         (resolve, reject) => {
           const req = sendHttpRequest(
             { method: 'GET', port, path: `/${'a'.repeat(20_000)}` },

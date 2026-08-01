@@ -32,7 +32,7 @@ export function serveStatic(
 
   const resolvePathWithinRoot = async (
     targetPath: string
-  ): Promise<{ path: string; stat: Stats }> => {
+  ): Promise<{ path: string, stat: Stats }> => {
     const [rootDirectory, resolvedTarget] = await Promise.all([
       rootDirectoryPromise,
       realpath(targetPath)
@@ -95,7 +95,7 @@ export function serveStatic(
       }
     }
 
-    let resolvedFile: { path: string; stat: Stats }
+    let resolvedFile: { path: string, stat: Stats }
     try {
       resolvedFile = await resolvePathWithinRoot(filePath)
     } catch (error) {
@@ -128,7 +128,7 @@ export function serveStatic(
 
       const indexFile = index === true ? 'index.html' : index
       const indexPath = join(resolvedFile.path, indexFile)
-      let resolvedIndex: { path: string; stat: Stats }
+      let resolvedIndex: { path: string, stat: Stats }
       try {
         resolvedIndex = await resolvePathWithinRoot(indexPath)
       } catch (error) {

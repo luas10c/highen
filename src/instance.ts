@@ -38,15 +38,15 @@ import type {
 
 const HYPERIN_CORE = Symbol.for('hyperin.core')
 
-export type HttpMethod =
-  | 'GET'
-  | 'POST'
-  | 'PUT'
-  | 'PATCH'
-  | 'DELETE'
-  | 'HEAD'
-  | 'OPTIONS'
-  | 'ALL'
+export type HttpMethod
+  = | 'GET'
+    | 'POST'
+    | 'PUT'
+    | 'PATCH'
+    | 'DELETE'
+    | 'HEAD'
+    | 'OPTIONS'
+    | 'ALL'
 
 export interface RouterOptions {
   /**
@@ -635,8 +635,8 @@ function parseRequestTarget(rawUrl: string): {
     return { path, rawQuery: null }
   }
 
-  const queryEnd =
-    hashStart !== -1 && hashStart > queryStart ? hashStart : rawUrl.length
+  const queryEnd
+    = hashStart !== -1 && hashStart > queryStart ? hashStart : rawUrl.length
 
   return {
     path,
@@ -646,9 +646,9 @@ function parseRequestTarget(rawUrl: string): {
 
 function isPromiseLike<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
   return (
-    value !== null &&
-    typeof value === 'object' &&
-    typeof (value as { then?: unknown }).then === 'function'
+    value !== null
+    && typeof value === 'object'
+    && typeof (value as { then?: unknown }).then === 'function'
   )
 }
 
@@ -686,8 +686,8 @@ function createHyperinServer(): Server<typeof Request, typeof Response> {
 function canCloseServerConnections(server: Server): boolean {
   const connectionCloser = server as ServerConnectionCloser
   return (
-    typeof connectionCloser.closeIdleConnections === 'function' &&
-    typeof connectionCloser.closeAllConnections === 'function'
+    typeof connectionCloser.closeIdleConnections === 'function'
+    && typeof connectionCloser.closeAllConnections === 'function'
   )
 }
 
@@ -765,7 +765,7 @@ class Hyperin {
   #drainResolve: (() => void) | null = null
   #drainTarget = 0
   // Signal handlers registered by graceful(), kept for cleanup.
-  #signalHandlers: Array<{ signal: NodeJS.Signals; handler: () => void }> = []
+  #signalHandlers: Array<{ signal: NodeJS.Signals, handler: () => void }> = []
   #gracefulOptions: ShutdownOptions = {}
   #requestContext = new AsyncLocalStorage<{ active: true }>()
   #routeObservers = new Set<RouteObserver>()
@@ -801,19 +801,19 @@ class Hyperin {
       const scoped: Handler = async ({ request, response, next }) => {
         const originalUrl = request.url || '/'
         const queryStart = originalUrl.indexOf('?')
-        const rawPath =
-          queryStart === -1 ? originalUrl : originalUrl.slice(0, queryStart)
+        const rawPath
+          = queryStart === -1 ? originalUrl : originalUrl.slice(0, queryStart)
 
-        const matchesPrefix =
-          prefix === '' ||
-          rawPath === prefix ||
-          rawPath.startsWith(prefix + '/')
+        const matchesPrefix
+          = prefix === ''
+            || rawPath === prefix
+            || rawPath.startsWith(prefix + '/')
 
         if (!matchesPrefix) return next()
 
         const relativePath = rawPath.slice(prefix.length) || '/'
-        const relativeQuery =
-          queryStart === -1 ? null : originalUrl.slice(queryStart + 1)
+        const relativeQuery
+          = queryStart === -1 ? null : originalUrl.slice(queryStart + 1)
         const restoreParsedTarget = (): void => {
           request.setParsedTarget(rawPath, relativeQuery)
         }
@@ -981,10 +981,10 @@ class Hyperin {
   set(setting: 'trust proxy', value: TrustProxySetting): this
   set(setting: 'trust proxy', value: TrustProxySetting): this {
     if (
-      typeof value === 'boolean' ||
-      typeof value === 'number' ||
-      Array.isArray(value) ||
-      typeof value === 'function'
+      typeof value === 'boolean'
+      || typeof value === 'number'
+      || Array.isArray(value)
+      || typeof value === 'function'
     ) {
       if (typeof value === 'number') {
         if (!Number.isInteger(value) || value < 0) {
@@ -1051,8 +1051,8 @@ class Hyperin {
   ): this {
     const fullPath = this.#prefix + path
     const lastHandler = handlers[handlers.length - 1]
-    const normalizedHandlers =
-      handlers.length > 0 && isRouteSchemaOptions(lastHandler)
+    const normalizedHandlers
+      = handlers.length > 0 && isRouteSchemaOptions(lastHandler)
         ? (() => {
             const routeHandlers = handlers.slice(0, -1) as Handler[]
             const optionHandlers = buildRouteOptionHandlers(lastHandler)
@@ -1093,8 +1093,8 @@ class Hyperin {
 
     if (response.sent) return
 
-    const statusCode =
-      (error as unknown as { statusCode?: number }).statusCode ?? 500
+    const statusCode
+      = (error as unknown as { statusCode?: number }).statusCode ?? 500
     const message = statusCode >= 500 ? 'Internal Server Error' : error.message
     response.status(statusCode).json({ statusCode, message })
   }
@@ -1146,19 +1146,19 @@ class Hyperin {
 
       if ((error as NodeJS.ErrnoException).code === 'HPE_HEADER_OVERFLOW') {
         socket.end(
-          'HTTP/1.1 431 Request Header Fields Too Large\r\n' +
-            'Connection: close\r\n' +
-            'Content-Length: 0\r\n' +
-            '\r\n'
+          'HTTP/1.1 431 Request Header Fields Too Large\r\n'
+          + 'Connection: close\r\n'
+          + 'Content-Length: 0\r\n'
+          + '\r\n'
         )
         return
       }
 
       socket.end(
-        'HTTP/1.1 400 Bad Request\r\n' +
-          'Connection: close\r\n' +
-          'Content-Length: 0\r\n' +
-          '\r\n'
+        'HTTP/1.1 400 Bad Request\r\n'
+        + 'Connection: close\r\n'
+        + 'Content-Length: 0\r\n'
+        + '\r\n'
       )
     })
 
@@ -1235,12 +1235,12 @@ class Hyperin {
     // Expose app-level proxy trust settings to the request instance.
     request.locals.trustProxy = this.#trustProxyEnabled
     if (this.#trustProxyEnabled === false) {
-      request.locals.trustedClientIp =
-        normalizeIp(request.socket?.remoteAddress) ?? ''
+      request.locals.trustedClientIp
+        = normalizeIp(request.socket?.remoteAddress) ?? ''
       request.locals.trustedForwardedProtocol = undefined
     } else {
-      const trustedForwardedHeadersResult =
-        this.#trustProxyResolver.shouldTrustForwardedHeaders(
+      const trustedForwardedHeadersResult
+        = this.#trustProxyResolver.shouldTrustForwardedHeaders(
           request.socket?.remoteAddress
         )
       const trustedForwardedHeaders = isPromiseLike(
@@ -1248,8 +1248,8 @@ class Hyperin {
       )
         ? await trustedForwardedHeadersResult
         : trustedForwardedHeadersResult
-      const trustedClientIpResult =
-        this.#trustProxyResolver.resolveTrustedClientIp(
+      const trustedClientIpResult
+        = this.#trustProxyResolver.resolveTrustedClientIp(
           request.socket?.remoteAddress,
           request.headers['x-forwarded-for'],
           trustedForwardedHeaders
@@ -1290,8 +1290,8 @@ class Hyperin {
         .json({ statusCode: 404, message: 'Not Found' })
     }
 
-    request.params =
-      match.params === EMPTY_PARAMS ? ({} as Request['params']) : match.params
+    request.params
+      = match.params === EMPTY_PARAMS ? ({} as Request['params']) : match.params
 
     const { handlers, middlewares } = match
     // It iterates through global middlewares followed by route handlers without creating a new array.
@@ -1623,8 +1623,8 @@ class Hyperin {
   graceful(options: ShutdownOptions = {}): this {
     this.#clearSignalHandlers()
     this.#gracefulOptions = { ...this.#gracefulOptions, ...options }
-    const signals =
-      options.signals ?? (['SIGTERM', 'SIGINT'] as NodeJS.Signals[])
+    const signals
+      = options.signals ?? (['SIGTERM', 'SIGINT'] as NodeJS.Signals[])
 
     for (const signal of signals) {
       const handler = () => {
@@ -1651,15 +1651,15 @@ class Hyperin {
 
 export type Instance = Application
 
-type RouteMethodName =
-  | 'get'
-  | 'post'
-  | 'put'
-  | 'patch'
-  | 'delete'
-  | 'head'
-  | 'options'
-  | 'all'
+type RouteMethodName
+  = | 'get'
+    | 'post'
+    | 'put'
+    | 'patch'
+    | 'delete'
+    | 'head'
+    | 'options'
+    | 'all'
 
 export function hyperin(): Application {
   const core = new Hyperin()

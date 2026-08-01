@@ -187,8 +187,8 @@ export async function parseMultipart(
 
   let totalBytes = 0
   let buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0)
-  let phase: 'start-boundary' | 'headers' | 'body' | 'after-boundary' | 'done' =
-    'start-boundary'
+  let phase: 'start-boundary' | 'headers' | 'body' | 'after-boundary' | 'done'
+    = 'start-boundary'
   let currentPart: CurrentPart | null = null
 
   const fail = (message: string, status = 400): never => {
@@ -266,8 +266,8 @@ export async function parseMultipart(
         const onClose = (): void => {
           cleanup()
           reject(
-            getTerminalError() ??
-              new Error('Multipart file stream closed before draining')
+            getTerminalError()
+            ?? new Error('Multipart file stream closed before draining')
           )
         }
 
@@ -299,19 +299,19 @@ export async function parseMultipart(
         )
       }
 
-      const nextFieldSize =
-        (fieldFileSizes.get(part.fieldname) ?? 0) + part.size
+      const nextFieldSize
+        = (fieldFileSizes.get(part.fieldname) ?? 0) + part.size
       let fieldTotalSizeLimit: number | undefined
       if (config?.kind === 'array') {
-        fieldTotalSizeLimit =
-          config.maxFileSize !== undefined && config.maxFiles !== undefined
+        fieldTotalSizeLimit
+          = config.maxFileSize !== undefined && config.maxFiles !== undefined
             ? config.maxFileSize * config.maxFiles
             : undefined
       }
 
       if (
-        fieldTotalSizeLimit !== undefined &&
-        nextFieldSize > fieldTotalSizeLimit
+        fieldTotalSizeLimit !== undefined
+        && nextFieldSize > fieldTotalSizeLimit
       ) {
         fail(
           `Field "${part.fieldname}" exceeds totalSize limit of ${fieldTotalSizeLimit} bytes`,
@@ -378,9 +378,9 @@ export async function parseMultipart(
         fail(`Field "${fieldname}" only accepts a single file`, 413)
       }
       if (
-        config?.kind === 'array' &&
-        config.maxFiles !== undefined &&
-        currentCount >= config.maxFiles
+        config?.kind === 'array'
+        && config.maxFiles !== undefined
+        && currentCount >= config.maxFiles
       ) {
         fail(
           `Field "${fieldname}" exceeds maxFiles limit of ${config.maxFiles}`,
@@ -392,7 +392,7 @@ export async function parseMultipart(
       // Sanitize and normalize the incoming filename to prevent path traversal
       const rawFilename = filename ?? 'unnamed'
       // Keep only the basename and replace unsafe characters with underscores
-      const sanitized = basename(rawFilename).replace(/[^a-zA-Z0-9._-]/g, '_')
+      const sanitized = basename(rawFilename).replace(/[^\w.-]/g, '_')
       const resolvedFilename = sanitized || 'unnamed'
       const resolvedMimeType = resolveFileMimeType(
         mimetype,
@@ -401,8 +401,8 @@ export async function parseMultipart(
       )
 
       if (
-        config?.mimeTypes?.length &&
-        !isAllowedMimeType(mimetype, resolvedFilename, config.mimeTypes)
+        config?.mimeTypes?.length
+        && !isAllowedMimeType(mimetype, resolvedFilename, config.mimeTypes)
       ) {
         fail(
           `Field "${fieldname}" only accepts files with MIME types: ${config.mimeTypes.join(', ')}. Received: ${normalizeMimeType(mimetype)}`,

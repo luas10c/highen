@@ -27,19 +27,19 @@ export type TrustProxyFunction = (
  * - `string[]`: trust exact IPs or CIDR ranges
  * - `function`: decide per request from the immediate peer address
  */
-export type TrustProxySetting =
-  | boolean
-  | number
-  | readonly string[]
-  | TrustProxyFunction
+export type TrustProxySetting
+  = | boolean
+    | number
+    | readonly string[]
+    | TrustProxyFunction
 
 type MaybePromise<T> = T | Promise<T>
 
-type ParsedIp = { version: 4 | 6; bytes: Uint8Array }
+type ParsedIp = { version: 4 | 6, bytes: Uint8Array }
 
-type TrustedEntry =
-  | { type: 'exact'; address: string }
-  | { type: 'cidr'; version: 4 | 6; bytes: Uint8Array; prefix: number }
+type TrustedEntry
+  = | { type: 'exact', address: string }
+    | { type: 'cidr', version: 4 | 6, bytes: Uint8Array, prefix: number }
 
 export type CompiledTrustProxy = {
   setting: TrustProxySetting
@@ -336,8 +336,8 @@ export function createTrustProxyResolver(
       const forwardedChain = parseForwardedHeader(forwardedFor)
       if (forwardedChain.length === 0) return normalizedRemote
 
-      const trusted =
-        trustedImmediatePeer ?? (await isTrustedHop(normalizedRemote))
+      const trusted
+        = trustedImmediatePeer ?? (await isTrustedHop(normalizedRemote))
       return trusted ? forwardedChain[0]! : normalizedRemote
     }
   }

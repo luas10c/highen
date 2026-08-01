@@ -107,9 +107,9 @@ export interface RateLimitOptions {
     | string
     | Record<string, unknown>
     | ((
-        request: Request,
-        response: Response
-      ) => MaybePromise<string | Record<string, unknown>>)
+      request: Request,
+      response: Response
+    ) => MaybePromise<string | Record<string, unknown>>)
 
   /**
    * Skip rate limiting for requests that match this predicate.
@@ -486,8 +486,8 @@ export function throttler(options: RateLimitOptions = {}): Middleware {
     const key = await resolveKey(request, response, options)
     const result = await store.consume(key, resolvedOptions)
 
-    ;(request as unknown as Record<string, unknown>)[requestPropertyName] =
-      result
+    ;(request as unknown as Record<string, unknown>)[requestPropertyName]
+      = result
 
     sendRateLimitHeaders(
       response,
@@ -515,8 +515,8 @@ export function throttler(options: RateLimitOptions = {}): Middleware {
         return
       }
 
-      const body =
-        typeof message === 'string'
+      const body
+        = typeof message === 'string'
           ? {
               statusCode,
               path: request.url,
@@ -532,8 +532,8 @@ export function throttler(options: RateLimitOptions = {}): Middleware {
     await next()
 
     if (
-      (options.skipSuccessfulRequests && response.statusCode < 400) ||
-      (options.skipFailedRequests && response.statusCode >= 400)
+      (options.skipSuccessfulRequests && response.statusCode < 400)
+      || (options.skipFailedRequests && response.statusCode >= 400)
     ) {
       await store.decrement?.(key, resolvedOptions)
     }

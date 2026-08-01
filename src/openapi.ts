@@ -53,25 +53,25 @@ export interface OpenAPIMediaType {
   [key: string]: unknown
 }
 
-export type OpenAPIKnownContentType =
-  | 'application/json'
-  | 'application/problem+json'
-  | 'application/xml'
-  | 'application/x-www-form-urlencoded'
-  | 'application/octet-stream'
-  | 'application/pdf'
-  | 'application/text'
-  | 'multipart/form-data'
-  | 'text/plain'
-  | 'text/html'
-  | 'text/css'
-  | 'text/csv'
-  | 'image/png'
-  | 'image/jpeg'
-  | 'image/gif'
-  | 'image/webp'
-  | 'image/svg+xml'
-  | '*/*'
+export type OpenAPIKnownContentType
+  = | 'application/json'
+    | 'application/problem+json'
+    | 'application/xml'
+    | 'application/x-www-form-urlencoded'
+    | 'application/octet-stream'
+    | 'application/pdf'
+    | 'application/text'
+    | 'multipart/form-data'
+    | 'text/plain'
+    | 'text/html'
+    | 'text/css'
+    | 'text/csv'
+    | 'image/png'
+    | 'image/jpeg'
+    | 'image/gif'
+    | 'image/webp'
+    | 'image/svg+xml'
+    | '*/*'
 
 export type OpenAPIContentType = OpenAPIKnownContentType | (string & {})
 
@@ -81,9 +81,9 @@ export type OpenAPIContent<TMediaType = OpenAPIMediaType> = Partial<
 
 export type OpenAPIContentShorthand = OpenAPIContentType
 
-export type DescribeOperationContentInput =
-  | OpenAPIContent<OpenAPIMediaTypeInput>
-  | OpenAPIContentShorthand
+export type DescribeOperationContentInput
+  = | OpenAPIContent<OpenAPIMediaTypeInput>
+    | OpenAPIContentShorthand
 
 export interface OpenAPILink {
   operationRef?: string
@@ -103,156 +103,156 @@ export interface OpenAPIResponse {
   [key: string]: unknown
 }
 
-export type OpenAPIResponseStatusCode =
+export type OpenAPIResponseStatusCode
   /** Continue */
-  | 100
+  = | 100
   /** Switching Protocols */
-  | 101
+    | 101
   /** Processing */
-  | 102
+    | 102
   /** Early Hints */
-  | 103
+    | 103
   /** OK */
-  | 200
+    | 200
   /** Created */
-  | 201
+    | 201
   /** Accepted */
-  | 202
+    | 202
   /** Non-Authoritative Information */
-  | 203
+    | 203
   /** No Content */
-  | 204
+    | 204
   /** Reset Content */
-  | 205
+    | 205
   /** Partial Content */
-  | 206
+    | 206
   /** Multi-Status */
-  | 207
+    | 207
   /** Already Reported */
-  | 208
+    | 208
   /** IM Used */
-  | 226
+    | 226
   /** Multiple Choices */
-  | 300
+    | 300
   /** Moved Permanently */
-  | 301
+    | 301
   /** Found */
-  | 302
+    | 302
   /** See Other */
-  | 303
+    | 303
   /** Not Modified */
-  | 304
+    | 304
   /** Use Proxy */
-  | 305
+    | 305
   /** Temporary Redirect */
-  | 307
+    | 307
   /** Permanent Redirect */
-  | 308
+    | 308
   /** Bad Request */
-  | 400
+    | 400
   /** Unauthorized */
-  | 401
+    | 401
   /** Payment Required */
-  | 402
+    | 402
   /** Forbidden */
-  | 403
+    | 403
   /** Not Found */
-  | 404
+    | 404
   /** Method Not Allowed */
-  | 405
+    | 405
   /** Not Acceptable */
-  | 406
+    | 406
   /** Proxy Authentication Required */
-  | 407
+    | 407
   /** Request Timeout */
-  | 408
+    | 408
   /** Conflict */
-  | 409
+    | 409
   /** Gone */
-  | 410
+    | 410
   /** Length Required */
-  | 411
+    | 411
   /** Precondition Failed */
-  | 412
+    | 412
   /** Content Too Large */
-  | 413
+    | 413
   /** URI Too Long */
-  | 414
+    | 414
   /** Unsupported Media Type */
-  | 415
+    | 415
   /** Range Not Satisfiable */
-  | 416
+    | 416
   /** Expectation Failed */
-  | 417
+    | 417
   /** I'm a Teapot */
-  | 418
+    | 418
   /** Misdirected Request */
-  | 421
+    | 421
   /** Unprocessable Content */
-  | 422
+    | 422
   /** Locked */
-  | 423
+    | 423
   /** Failed Dependency */
-  | 424
+    | 424
   /** Too Early */
-  | 425
+    | 425
   /** Upgrade Required */
-  | 426
+    | 426
   /** Precondition Required */
-  | 428
+    | 428
   /** Too Many Requests */
-  | 429
+    | 429
   /** Request Header Fields Too Large */
-  | 431
+    | 431
   /** Unavailable For Legal Reasons */
-  | 451
+    | 451
   /** Internal Server Error */
-  | 500
+    | 500
   /** Not Implemented */
-  | 501
+    | 501
   /** Bad Gateway */
-  | 502
+    | 502
   /** Service Unavailable */
-  | 503
+    | 503
   /** Gateway Timeout */
-  | 504
+    | 504
   /** HTTP Version Not Supported */
-  | 505
+    | 505
   /** Variant Also Negotiates */
-  | 506
+    | 506
   /** Insufficient Storage */
-  | 507
+    | 507
   /** Loop Detected */
-  | 508
+    | 508
   /** Not Extended */
-  | 510
+    | 510
   /** Network Authentication Required */
-  | 511
+    | 511
 
-export type OpenAPIResponseStatusText =
-  | `${OpenAPIResponseStatusCode}`
-  | '1XX'
-  | '2XX'
-  | '3XX'
-  | '4XX'
-  | '5XX'
-  | 'any'
+export type OpenAPIResponseStatusText
+  = | `${OpenAPIResponseStatusCode}`
+    | '1XX'
+    | '2XX'
+    | '3XX'
+    | '4XX'
+    | '5XX'
+    | 'any'
 
-export type OpenAPIResponseStatus =
-  | OpenAPIResponseStatusCode
-  | OpenAPIResponseStatusText
+export type OpenAPIResponseStatus
+  = | OpenAPIResponseStatusCode
+    | OpenAPIResponseStatusText
 
 export type OpenAPIDocumentResponseStatus = OpenAPIResponseStatus | 'default'
 
 export type OpenAPIResponses<TResponse = OpenAPIResponse> = Partial<
   Record<OpenAPIResponseStatusCode, TResponse>
-> &
-  Partial<Record<OpenAPIResponseStatusText, TResponse>>
+>
+& Partial<Record<OpenAPIResponseStatusText, TResponse>>
 
 export type OpenAPIDocumentResponses<TResponse = OpenAPIResponse> = Partial<
   Record<OpenAPIResponseStatusCode, TResponse>
-> &
-  Partial<Record<OpenAPIResponseStatusText | 'default', TResponse>>
+>
+& Partial<Record<OpenAPIResponseStatusText | 'default', TResponse>>
 
 function normalizeResponseStatus(
   status: string
@@ -325,7 +325,7 @@ export interface OpenAPIServer {
   description?: string
   variables?: Record<
     string,
-    { default: string; enum?: string[]; description?: string }
+    { default: string, enum?: string[], description?: string }
   >
 }
 
@@ -355,8 +355,7 @@ export interface OpenAPITag {
 export type OpenAPISecurityRequirement = Record<string, string[]>
 
 export interface OpenAPIApiKeySecurityScheme<
-  TLocation extends 'query' | 'header' | 'cookie' =
-    | 'query'
+  TLocation extends 'query' | 'header' | 'cookie' = | 'query'
     | 'header'
     | 'cookie'
 > {
@@ -411,12 +410,12 @@ export interface OpenAPIOpenIdConnectSecurityScheme {
   [key: string]: unknown
 }
 
-export type OpenAPISecurityScheme =
-  | OpenAPIApiKeySecurityScheme
-  | OpenAPIHttpSecurityScheme
-  | OpenAPIMutualTLSSecurityScheme
-  | OpenAPIOAuth2SecurityScheme
-  | OpenAPIOpenIdConnectSecurityScheme
+export type OpenAPISecurityScheme
+  = | OpenAPIApiKeySecurityScheme
+    | OpenAPIHttpSecurityScheme
+    | OpenAPIMutualTLSSecurityScheme
+    | OpenAPIOAuth2SecurityScheme
+    | OpenAPIOpenIdConnectSecurityScheme
 
 export interface OpenAPISecuritySchemes {
   [name: string]: OpenAPISecurityScheme | undefined
@@ -464,7 +463,7 @@ export interface DescribeOperationResponse {
   headers?: Record<
     string,
     | unknown
-    | ({ schema: unknown; description?: string } & Partial<OpenAPIHeader>)
+    | ({ schema: unknown, description?: string } & Partial<OpenAPIHeader>)
   >
   links?: Record<string, OpenAPILink>
   [key: string]: unknown
@@ -572,11 +571,11 @@ type OpenAPIConversionContext = {
   options?: OpenAPIOptions
   modelRegistry?: Map<string, OpenAPISchema>
 }
-type OperationMetadata =
-  | OperationFragment
-  | OpenAPIOperation
-  | Promise<OperationFragment | OpenAPIOperation>
-  | ((
+type OperationMetadata
+  = | OperationFragment
+    | OpenAPIOperation
+    | Promise<OperationFragment | OpenAPIOperation>
+    | ((
       context?: OpenAPIConversionContext
     ) =>
       | OperationFragment
@@ -590,8 +589,8 @@ type StandardSchemaLike = {
       value: unknown,
       options?: unknown
     ) =>
-      | { value?: unknown; issues?: readonly unknown[] }
-      | Promise<{ value?: unknown; issues?: readonly unknown[] }>
+      | { value?: unknown, issues?: readonly unknown[] }
+      | Promise<{ value?: unknown, issues?: readonly unknown[] }>
     jsonSchema?: {
       input?: (options: { target: string }) => Record<string, unknown>
       output?: (options: { target: string }) => Record<string, unknown>
@@ -664,8 +663,8 @@ function isSchemaLikeValue(value: unknown): value is Record<string, unknown> {
 
 function isStandardSchemaLike(schema: unknown): schema is StandardSchemaLike {
   return (
-    isSchemaLikeValue(schema) &&
-    typeof (schema as StandardSchemaLike)['~standard'] === 'object'
+    isSchemaLikeValue(schema)
+    && typeof (schema as StandardSchemaLike)['~standard'] === 'object'
   )
 }
 
@@ -722,8 +721,8 @@ function getSchemaMethodJsonSchema(
 ): Record<string, unknown> | null {
   if (!isSchemaLikeValue(schema)) return null
 
-  const candidate =
-    direction === 'output' && typeof schema.toJSONSchema === 'function'
+  const candidate
+    = direction === 'output' && typeof schema.toJSONSchema === 'function'
       ? schema.toJSONSchema
       : typeof schema.toJsonSchema === 'function'
         ? schema.toJsonSchema
@@ -740,8 +739,8 @@ function getSchemaMethodJsonSchema(
     undefined
   ] as const) {
     try {
-      const jsonSchema =
-        arg === undefined ? candidate.call(schema) : candidate.call(schema, arg)
+      const jsonSchema
+        = arg === undefined ? candidate.call(schema) : candidate.call(schema, arg)
       if (isObjectRecord(jsonSchema)) return jsonSchema
     } catch {
       continue
@@ -922,17 +921,17 @@ function isDescribedSchemaRecord(
   value: unknown
 ): value is Record<string, unknown> {
   return (
-    isObjectRecord(value) &&
-    typeof value.type === 'string' &&
-    (Object.hasOwn(value, 'fields') ||
-      Object.hasOwn(value, 'keys') ||
-      Object.hasOwn(value, 'innerType') ||
-      Object.hasOwn(value, 'tests') ||
-      Object.hasOwn(value, 'rules') ||
-      Object.hasOwn(value, 'optional') ||
-      Object.hasOwn(value, 'nullable') ||
-      Object.hasOwn(value, 'oneOf') ||
-      Object.hasOwn(value, 'flags'))
+    isObjectRecord(value)
+    && typeof value.type === 'string'
+    && (Object.hasOwn(value, 'fields')
+      || Object.hasOwn(value, 'keys')
+      || Object.hasOwn(value, 'innerType')
+      || Object.hasOwn(value, 'tests')
+      || Object.hasOwn(value, 'rules')
+      || Object.hasOwn(value, 'optional')
+      || Object.hasOwn(value, 'nullable')
+      || Object.hasOwn(value, 'oneOf')
+      || Object.hasOwn(value, 'flags'))
   )
 }
 
@@ -961,8 +960,8 @@ function describedSchemaToOpenAPI(description: unknown): OpenAPISchema | null {
           if (!isObjectRecord(value)) return true
           if (value.optional === true) return false
           if (
-            isObjectRecord(value.flags) &&
-            value.flags.presence === 'required'
+            isObjectRecord(value.flags)
+            && value.flags.presence === 'required'
           ) {
             return true
           }
@@ -982,10 +981,10 @@ function describedSchemaToOpenAPI(description: unknown): OpenAPISchema | null {
         type: 'array',
         items:
           describedSchemaToOpenAPI(
-            description.innerType ??
-              (Array.isArray(description.items)
-                ? description.items[0]
-                : undefined)
+            description.innerType
+            ?? (Array.isArray(description.items)
+              ? description.items[0]
+              : undefined)
           ) ?? {}
       }
       break
@@ -1048,8 +1047,8 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
   if (!isSchemaLikeValue(schema)) return null
 
   if (
-    !('type' in schema) &&
-    (isObjectRecord(schema.props) || isObjectRecord(schema.propsInfo))
+    !('type' in schema)
+    && (isObjectRecord(schema.props) || isObjectRecord(schema.propsInfo))
   ) {
     const propertiesSource = isObjectRecord(schema.props)
       ? schema.props
@@ -1095,9 +1094,9 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
   }
 
   if (
-    isObjectRecord(schema.schema) &&
-    typeof schema.schema.type === 'string' &&
-    String(schema.schema.type).startsWith('__!quartet/')
+    isObjectRecord(schema.schema)
+    && typeof schema.schema.type === 'string'
+    && String(schema.schema.type).startsWith('__!quartet/')
   ) {
     return structuralSchemaToOpenAPI(schema.schema)
   }
@@ -1111,11 +1110,11 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
   }
 
   if (
-    (schema.type === 'optional' ||
-      schema.type === 'exact_optional' ||
-      schema.type === 'undefinedable' ||
-      schema.type === 'nullish') &&
-    'wrapped' in schema
+    (schema.type === 'optional'
+      || schema.type === 'exact_optional'
+      || schema.type === 'undefinedable'
+      || schema.type === 'nullish')
+    && 'wrapped' in schema
   ) {
     const wrapped = structuralSchemaToOpenAPI(schema.wrapped)
     if (!wrapped) return null
@@ -1124,11 +1123,11 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
   }
 
   if (
-    (schema.type === 'nullable' ||
-      schema.type === 'non_optional' ||
-      schema.type === 'non_nullable' ||
-      schema.type === 'non_nullish') &&
-    'wrapped' in schema
+    (schema.type === 'nullable'
+      || schema.type === 'non_optional'
+      || schema.type === 'non_nullable'
+      || schema.type === 'non_nullish')
+    && 'wrapped' in schema
   ) {
     const wrapped = structuralSchemaToOpenAPI(schema.wrapped)
     if (!wrapped) return null
@@ -1163,9 +1162,9 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
         type: 'array',
         items:
           structuralSchemaToOpenAPI(
-            schema.item ??
-              schema.innerType ??
-              (Array.isArray(schema.schemas) ? schema.schemas[0] : undefined)
+            schema.item
+            ?? schema.innerType
+            ?? (Array.isArray(schema.schemas) ? schema.schemas[0] : undefined)
           ) ?? {}
       }
       break
@@ -1183,8 +1182,8 @@ function structuralSchemaToOpenAPI(schema: unknown): OpenAPISchema | null {
               ? schema.props
               : isObjectRecord(schema.propsSchemas)
                 ? schema.propsSchemas
-                : isObjectRecord(schema.to) &&
-                    isObjectRecord(schema.to.properties)
+                : isObjectRecord(schema.to)
+                  && isObjectRecord(schema.to.properties)
                   ? schema.to.properties
                   : null
       if (!entries) return null
@@ -1377,9 +1376,9 @@ function jsonSchemaToOpenAPI(schema: Record<string, unknown>): OpenAPISchema {
     }
 
     if (
-      key === '$defs' ||
-      key === 'definitions' ||
-      key === 'dependentSchemas'
+      key === '$defs'
+      || key === 'definitions'
+      || key === 'dependentSchemas'
     ) {
       normalized[key] = Object.fromEntries(
         Object.entries(value as Record<string, Record<string, unknown>>).map(
@@ -1393,28 +1392,28 @@ function jsonSchemaToOpenAPI(schema: Record<string, unknown>): OpenAPISchema {
     }
 
     if (
-      key === 'items' ||
-      key === 'not' ||
-      key === 'contains' ||
-      key === 'if' ||
-      key === 'then' ||
-      key === 'else' ||
-      key === 'propertyNames' ||
-      key === 'additionalProperties' ||
-      key === 'unevaluatedProperties'
+      key === 'items'
+      || key === 'not'
+      || key === 'contains'
+      || key === 'if'
+      || key === 'then'
+      || key === 'else'
+      || key === 'propertyNames'
+      || key === 'additionalProperties'
+      || key === 'unevaluatedProperties'
     ) {
-      normalized[key] =
-        value && typeof value === 'object' && !Array.isArray(value)
+      normalized[key]
+        = value && typeof value === 'object' && !Array.isArray(value)
           ? jsonSchemaToOpenAPI(value as Record<string, unknown>)
           : value
       continue
     }
 
     if (
-      key === 'allOf' ||
-      key === 'anyOf' ||
-      key === 'oneOf' ||
-      key === 'prefixItems'
+      key === 'allOf'
+      || key === 'anyOf'
+      || key === 'oneOf'
+      || key === 'prefixItems'
     ) {
       normalized[key] = Array.isArray(value)
         ? value.map((item) =>
@@ -1438,8 +1437,8 @@ function buildParameters(
 ): OpenAPIParameter[] {
   const properties = schema.properties ?? {}
   const requiredSet = new Set(schema.required ?? [])
-  const parameterLocation =
-    source === 'params'
+  const parameterLocation
+    = source === 'params'
       ? 'path'
       : source === 'headers'
         ? 'header'
@@ -1510,7 +1509,7 @@ function mergeUniqueTags(base: string[] = [], extra: string[] = []): string[] {
 }
 
 function normalizeHeader(
-  input: unknown | { schema: unknown; description?: string },
+  input: unknown | { schema: unknown, description?: string },
   context: OpenAPIConversionContext
 ): OpenAPIHeader {
   if (input && typeof input === 'object' && 'schema' in input) {
@@ -1575,8 +1574,8 @@ function normalizeRequestBody(
 ): OpenAPIRequestBody {
   const normalizedContent = normalizeContent(
     requestBody.content as
-      | DescribeOperationContentInput
-      | OpenAPIContent<OpenAPIMediaType>,
+    | DescribeOperationContentInput
+    | OpenAPIContent<OpenAPIMediaType>,
     'input',
     context
   )
@@ -1593,14 +1592,14 @@ function normalizeResponse(
 ): OpenAPIResponse {
   const { schema, contentType, ...rest } = response as
     | DescribeOperationResponse
-    | (OpenAPIResponse & { schema?: unknown; contentType?: string })
-  const shorthandContentType =
-    typeof response.content === 'string' ? response.content : undefined
+    | (OpenAPIResponse & { schema?: unknown, contentType?: string })
+  const shorthandContentType
+    = typeof response.content === 'string' ? response.content : undefined
   const normalizedContent = normalizeContent(
     response.content as
-      | DescribeOperationContentInput
-      | OpenAPIContent<OpenAPIMediaType>
-      | undefined,
+    | DescribeOperationContentInput
+    | OpenAPIContent<OpenAPIMediaType>
+    | undefined,
     'output',
     context
   )
@@ -1619,8 +1618,8 @@ function normalizeResponse(
   >
 
   if (schema !== undefined) {
-    const resolvedContentType =
-      shorthandContentType ?? contentType ?? 'application/json'
+    const resolvedContentType
+      = shorthandContentType ?? contentType ?? 'application/json'
     const description = response.description ?? 'Successful response'
 
     return {
@@ -1663,14 +1662,14 @@ function normalizeOperation(
   delete base.response
   const detailRequestBody = (
     detail as
-      | { requestBody?: DescribeOperationRequestBody | OpenAPIRequestBody }
-      | undefined
+    | { requestBody?: DescribeOperationRequestBody | OpenAPIRequestBody }
+    | undefined
   )?.requestBody
-  const requestBody =
-    (base.requestBody as
-      | DescribeOperationRequestBody
-      | OpenAPIRequestBody
-      | undefined) ?? detailRequestBody
+  const requestBody
+    = (base.requestBody as
+    | DescribeOperationRequestBody
+    | OpenAPIRequestBody
+    | undefined) ?? detailRequestBody
   delete base.requestBody
 
   return {
@@ -1762,8 +1761,8 @@ function mergeOperation(
 
 function isMultipartMiddleware(handler: Handler): boolean {
   return (
-    (handler as unknown as Record<symbol, unknown>)[multipartMiddlewareKey] ===
-    true
+    (handler as unknown as Record<symbol, unknown>)[multipartMiddlewareKey]
+    === true
   )
 }
 
@@ -1793,8 +1792,8 @@ function createMultipartFieldDescription(config: unknown): string | undefined {
   }
 
   if (
-    Array.isArray(fieldConfig.mimeTypes) &&
-    fieldConfig.mimeTypes.length > 0
+    Array.isArray(fieldConfig.mimeTypes)
+    && fieldConfig.mimeTypes.length > 0
   ) {
     descriptionParts.push(
       `Accepted MIME types: ${fieldConfig.mimeTypes.join(', ')}.`
@@ -1819,9 +1818,9 @@ function createMultipartFieldSchema(config: unknown): OpenAPISchema {
   const description = fieldDescription ? { description: fieldDescription } : {}
 
   if (
-    config &&
-    typeof config === 'object' &&
-    (config as { kind?: unknown }).kind === 'array'
+    config
+    && typeof config === 'object'
+    && (config as { kind?: unknown }).kind === 'array'
   ) {
     return {
       type: 'array',
@@ -1848,9 +1847,9 @@ function getMultipartRequiredFields(
   return Object.entries(fields)
     .filter(([, config]) => {
       return !(
-        config &&
-        typeof config === 'object' &&
-        (config as { required?: unknown }).required === false
+        config
+        && typeof config === 'object'
+        && (config as { required?: unknown }).required === false
       )
     })
     .map(([name]) => name)
@@ -2083,7 +2082,7 @@ export function model(models: Record<string, unknown>): Handler {
 
 export function withHeader(
   schema: unknown,
-  headers: Record<string, unknown | { schema: unknown; description?: string }>,
+  headers: Record<string, unknown | { schema: unknown, description?: string }>,
   options: WithHeaderOptions = {}
 ): DescribeOperationResponse {
   return {
@@ -2269,7 +2268,7 @@ async function resolveRouteOperation(
 }
 
 function toComponentName(value: string): string {
-  const words = value.match(/[a-zA-Z0-9]+/g) ?? []
+  const words = value.match(/[a-z0-9]+/gi) ?? []
   const name = words
     .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
     .join('')
@@ -2467,8 +2466,8 @@ function applyOperationId(
   path: string,
   operationIds: Set<string>
 ): OpenAPIOperation {
-  const baseOperationId =
-    operation.operationId ?? createOperationId(method, path)
+  const baseOperationId
+    = operation.operationId ?? createOperationId(method, path)
   let operationId = baseOperationId
   let index = 2
 
@@ -2548,8 +2547,8 @@ export async function getOpenAPIDocument(
 ): Promise<OpenAPIDocument> {
   const paths: OpenAPIDocument['paths'] = {}
   const operationIds = new Set<string>()
-  const extractedSchemas: Record<string, OpenAPISchema> =
-    state.options.components === true
+  const extractedSchemas: Record<string, OpenAPISchema>
+    = state.options.components === true
       ? Object.fromEntries(
           [...state.modelRegistry.entries()].map(([name, schema]) => [
             name,
@@ -2574,8 +2573,8 @@ export async function getOpenAPIDocument(
     if (!operation) continue
 
     const pathItem = (paths[openapiPath] ??= {})
-    pathItem[method] =
-      state.options.components === true
+    pathItem[method]
+      = state.options.components === true
         ? extractOperationSchemasToComponents(
             operation,
             method,
@@ -2601,16 +2600,16 @@ export async function getOpenAPIDocument(
       )
     : undefined
 
-  const schemas =
-    state.options.components === true &&
-    Object.keys(extractedSchemas).length > 0
+  const schemas
+    = state.options.components === true
+      && Object.keys(extractedSchemas).length > 0
       ? extractedSchemas
       : undefined
   const documentationComponents = state.options.documentation?.components
     ? cloneComponents(state.options.documentation.components)
     : undefined
-  const components =
-    documentationComponents || schemas
+  const components
+    = documentationComponents || schemas
       ? {
           ...(documentationComponents ?? {}),
           ...(documentationComponents?.schemas || schemas
@@ -2701,10 +2700,10 @@ function getOpenAPICore(app: OpenAPIPluginTarget): OpenAPICoreLike | null {
 
   const candidate = core as Partial<OpenAPICoreLike>
   if (
-    typeof candidate.getRoutesSnapshot !== 'function' ||
-    typeof candidate.onRouteRegistered !== 'function' ||
-    typeof candidate.getMiddlewaresSnapshot !== 'function' ||
-    typeof candidate.onMiddlewareRegistered !== 'function'
+    typeof candidate.getRoutesSnapshot !== 'function'
+    || typeof candidate.onRouteRegistered !== 'function'
+    || typeof candidate.getMiddlewaresSnapshot !== 'function'
+    || typeof candidate.onMiddlewareRegistered !== 'function'
   ) {
     return null
   }

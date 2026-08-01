@@ -78,7 +78,7 @@ export function pipeFile(
   stat: Stats,
   request: Request,
   response: Response,
-  options: { maxAge: number; etag: boolean }
+  options: { maxAge: number, etag: boolean }
 ): void {
   const ext = extname(filePath).toLowerCase()
   const mime = mimeTypes[ext] || 'application/octet-stream'
@@ -107,8 +107,8 @@ export function pipeFile(
   if (ifModifiedSince) {
     const since = new Date(ifModifiedSince).getTime()
     if (
-      !isNaN(since) &&
-      Math.floor(stat.mtimeMs / 1000) <= Math.floor(since / 1000)
+      !isNaN(since)
+      && Math.floor(stat.mtimeMs / 1000) <= Math.floor(since / 1000)
     ) {
       response.statusCode = 304
       response.end()

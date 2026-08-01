@@ -15,7 +15,7 @@ describe('security middleware', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers['content-security-policy']).toContain(
-      "default-src 'self'"
+      'default-src \'self\''
     )
     expect(response.headers['cross-origin-opener-policy']).toBe('same-origin')
     expect(response.headers['cross-origin-resource-policy']).toBe('same-origin')

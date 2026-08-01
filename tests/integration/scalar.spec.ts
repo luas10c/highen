@@ -36,7 +36,7 @@ describe('Scalar integration', () => {
     expect(response.text).toContain(
       'https://cdn.jsdelivr.net/npm/@scalar/api-reference'
     )
-    expect(response.text).toContain("Scalar.createApiReference('#app', {")
+    expect(response.text).toContain('Scalar.createApiReference(\'#app\', {')
     expect(response.text).toContain('fetch("/openapi.json")')
     expect(response.text).toContain('<meta name="description" content="" />')
     expect(response.text).toContain('<title>API Reference</title>')

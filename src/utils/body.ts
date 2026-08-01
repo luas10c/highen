@@ -37,8 +37,8 @@ function getContentLength(stream: Readable): number | null {
 export function readBody(stream: Readable, maxBytes: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const contentLength = getContentLength(stream)
-    const preallocated =
-      contentLength !== null && contentLength <= maxBytes
+    const preallocated
+      = contentLength !== null && contentLength <= maxBytes
         ? Buffer.allocUnsafe(contentLength)
         : null
     const chunks: Buffer[] | null = preallocated ? null : []
@@ -144,7 +144,7 @@ async function decodeCompressedBuffer(
     })
 
     decoder.on('end', () => resolve(Buffer.concat(chunks, total)))
-    decoder.on('error', (error: Error & { status?: number; type?: string }) => {
+    decoder.on('error', (error: Error & { status?: number, type?: string }) => {
       reject(
         Object.assign(new Error(error.message), {
           status: error.status ?? 400,
@@ -170,10 +170,10 @@ function parseSerializedBufferPayload(payload: Buffer): Buffer | null {
 
     for (const value of parsed.data) {
       if (
-        typeof value !== 'number' ||
-        !Number.isInteger(value) ||
-        value < 0 ||
-        value > 255
+        typeof value !== 'number'
+        || !Number.isInteger(value)
+        || value < 0
+        || value > 255
       ) {
         return null
       }

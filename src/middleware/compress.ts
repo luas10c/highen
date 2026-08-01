@@ -60,10 +60,10 @@ export interface CompressOptions {
   deflate?: ZlibOptions
 }
 
-type CompressionStream =
-  | ReturnType<typeof createBrotliCompress>
-  | Gzip
-  | Deflate
+type CompressionStream
+  = | ReturnType<typeof createBrotliCompress>
+    | Gzip
+    | Deflate
 
 const DEFAULT_ENCODINGS: readonly CompressionEncoding[] = [
   'br',
@@ -98,31 +98,31 @@ function isCompressibleContentType(contentType: string | undefined): boolean {
   const normalized = contentType.split(';')[0].trim().toLowerCase()
 
   return (
-    normalized.startsWith('text/') ||
-    normalized.includes('json') ||
-    normalized.includes('xml') ||
-    normalized.includes('javascript') ||
-    normalized === 'image/svg+xml' ||
-    normalized === 'application/x-www-form-urlencoded'
+    normalized.startsWith('text/')
+    || normalized.includes('json')
+    || normalized.includes('xml')
+    || normalized.includes('javascript')
+    || normalized === 'image/svg+xml'
+    || normalized === 'application/x-www-form-urlencoded'
   )
 }
 
 function shouldSkipCompression(request: Request, response: Response): boolean {
   if (
-    request.method === 'HEAD' ||
-    response.statusCode < 200 ||
-    response.statusCode === 204 ||
-    response.statusCode === 205 ||
-    response.statusCode === 304 ||
-    response.hasHeader('Content-Encoding')
+    request.method === 'HEAD'
+    || response.statusCode < 200
+    || response.statusCode === 204
+    || response.statusCode === 205
+    || response.statusCode === 304
+    || response.hasHeader('Content-Encoding')
   ) {
     return true
   }
 
   const cacheControl = response.getHeader('Cache-Control')
   if (
-    typeof cacheControl === 'string' &&
-    /(?:^|,)\s*no-transform\s*(?:,|$)/i.test(cacheControl)
+    typeof cacheControl === 'string'
+    && /(?:^|,)\s*no-transform\s*(?:,|$)/i.test(cacheControl)
   ) {
     return true
   }
@@ -260,10 +260,10 @@ export function compress(options: CompressOptions = {}): Middleware {
 
       const contentLength = parseContentLength(
         response.getHeader('Content-Length') as
-          | number
-          | string
-          | string[]
-          | undefined
+        | number
+        | string
+        | string[]
+        | undefined
       )
 
       if (contentLength !== null) return contentLength < threshold
@@ -319,10 +319,10 @@ export function compress(options: CompressOptions = {}): Middleware {
 
       const contentLength = parseContentLength(
         response.getHeader('Content-Length') as
-          | number
-          | string
-          | string[]
-          | undefined
+        | number
+        | string
+        | string[]
+        | undefined
       )
 
       if (contentLength !== null) return contentLength >= threshold
@@ -396,14 +396,14 @@ export function compress(options: CompressOptions = {}): Middleware {
         encoding = undefined
       }
 
-      const endBuffer =
-        chunk !== undefined ? toBuffer(chunk, encoding as BufferEncoding) : null
+      const endBuffer
+        = chunk !== undefined ? toBuffer(chunk, encoding as BufferEncoding) : null
 
       if (
-        !passthrough &&
-        !compressionStream &&
-        bufferedLength === 0 &&
-        canBypassCompression(endBuffer?.length)
+        !passthrough
+        && !compressionStream
+        && bufferedLength === 0
+        && canBypassCompression(endBuffer?.length)
       ) {
         if (chunk === undefined) {
           return cb ? originalEnd(cb) : originalEnd()

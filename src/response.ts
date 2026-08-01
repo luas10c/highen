@@ -102,10 +102,10 @@ function resolveContentType(
 
 function statusDisallowsBody(statusCode: number): boolean {
   return (
-    (statusCode >= 100 && statusCode < 200) ||
-    statusCode === 204 ||
-    statusCode === 205 ||
-    statusCode === 304
+    (statusCode >= 100 && statusCode < 200)
+    || statusCode === 204
+    || statusCode === 205
+    || statusCode === 304
   )
 }
 
@@ -156,7 +156,7 @@ function endWithBufferBody(
 }
 
 function isCookieDomain(value: string): boolean {
-  return /^\.?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/.test(value)
+  return /^\.?[A-Z0-9-]+(?:\.[A-Z0-9-]+)*$/i.test(value)
 }
 
 function hasInvalidCookieChars(value: string): boolean {
@@ -197,8 +197,8 @@ function validateCookieOptions(options: CookieOptions): {
 
   if (options.domain !== undefined) {
     if (
-      hasInvalidCookieChars(options.domain) ||
-      !isCookieDomain(options.domain)
+      hasInvalidCookieChars(options.domain)
+      || !isCookieDomain(options.domain)
     ) {
       throw new TypeError('Cookie domain contains invalid characters')
     }

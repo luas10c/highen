@@ -20,9 +20,9 @@ import {
 type SchemaInput = StandardSchemaV1 | unknown
 type RequestSource = 'body' | 'params' | 'query'
 type RequestData = Pick<Request, RequestSource>
-type ValidationOutcome =
-  | { ok: true; data?: unknown }
-  | { ok: false; details: unknown }
+type ValidationOutcome
+  = | { ok: true, data?: unknown }
+    | { ok: false, details: unknown }
 
 type ValidateBodyRefinement<TBody> = { body: TBody }
 type ValidateParamsRefinement<TParams extends Record<string, unknown>> = {
@@ -44,9 +44,9 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 
 function isStandardSchemaLike(schema: unknown): schema is StandardSchemaV1 {
   return (
-    schema != null &&
-    typeof schema === 'object' &&
-    typeof (schema as StandardSchemaV1)['~standard']?.validate === 'function'
+    schema != null
+    && typeof schema === 'object'
+    && typeof (schema as StandardSchemaV1)['~standard']?.validate === 'function'
   )
 }
 
@@ -54,8 +54,8 @@ function isSchemaFieldMap(
   schema: unknown
 ): schema is Record<string, StandardSchemaV1> {
   return (
-    isObjectRecord(schema) &&
-    Object.values(schema).every((fieldSchema) =>
+    isObjectRecord(schema)
+    && Object.values(schema).every((fieldSchema) =>
       isStandardSchemaLike(fieldSchema)
     )
   )
@@ -189,10 +189,9 @@ export const validate = {
     >,
   params: <
     TSchema extends SchemaInput,
-    TParams extends Record<string, unknown> =
-      InferSchemaOutput<TSchema> extends Record<string, unknown>
-        ? InferSchemaOutput<TSchema>
-        : Record<string, unknown>
+    TParams extends Record<string, unknown> = InferSchemaOutput<TSchema> extends Record<string, unknown>
+      ? InferSchemaOutput<TSchema>
+      : Record<string, unknown>
   >(
     schema: TSchema
   ) =>
@@ -202,10 +201,9 @@ export const validate = {
     >,
   query: <
     TSchema extends SchemaInput,
-    TQuery extends Record<string, unknown> =
-      InferSchemaOutput<TSchema> extends Record<string, unknown>
-        ? InferSchemaOutput<TSchema>
-        : Record<string, unknown>
+    TQuery extends Record<string, unknown> = InferSchemaOutput<TSchema> extends Record<string, unknown>
+      ? InferSchemaOutput<TSchema>
+      : Record<string, unknown>
   >(
     schema: TSchema
   ) =>

@@ -9,15 +9,15 @@ export type { ErrorMiddleware, Handler } from './types'
 /** Symbol used to mark a function as an error middleware. */
 export const ERROR_MIDDLEWARE_SYMBOL = Symbol.for('hyperin.errorMiddleware')
 
-export type HttpMethod =
-  | 'GET'
-  | 'POST'
-  | 'PUT'
-  | 'PATCH'
-  | 'DELETE'
-  | 'HEAD'
-  | 'OPTIONS'
-  | 'ALL'
+export type HttpMethod
+  = | 'GET'
+    | 'POST'
+    | 'PUT'
+    | 'PATCH'
+    | 'DELETE'
+    | 'HEAD'
+    | 'OPTIONS'
+    | 'ALL'
 
 interface TrieNode {
   children: Map<string, TrieNode>
@@ -156,6 +156,7 @@ export class RadixRouter {
     HttpMethod,
     Map<string, MatchResult>
   >()
+
   private readonly middlewares: Handler[] = []
   private readonly _errorMiddlewares: ErrorMiddleware[] = []
   private readonly _routes: [HttpMethod, string, Handler[]][] = []
@@ -243,9 +244,9 @@ export class RadixRouter {
 
   match(method: string, path: string): MatchResult | null {
     path = normalizeRoutePath(path)
-    const staticMatch =
-      this.staticRoutes.get(method as HttpMethod)?.get(path) ??
-      this.staticRoutes.get('ALL')?.get(path)
+    const staticMatch
+      = this.staticRoutes.get(method as HttpMethod)?.get(path)
+        ?? this.staticRoutes.get('ALL')?.get(path)
 
     if (staticMatch) {
       return staticMatch
@@ -306,9 +307,9 @@ export class RadixRouter {
     if (!node.isEnd) return null
 
     return (
-      node.handlers.get(method as HttpMethod) ||
-      node.handlers.get('ALL') ||
-      (method === 'HEAD' ? (node.handlers.get('GET') ?? null) : null)
+      node.handlers.get(method as HttpMethod)
+      || node.handlers.get('ALL')
+      || (method === 'HEAD' ? (node.handlers.get('GET') ?? null) : null)
     )
   }
 

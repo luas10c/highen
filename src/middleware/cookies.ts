@@ -62,8 +62,8 @@ function unsignCookie(
     const expectedBuffer = Buffer.from(expected)
 
     if (
-      actualBuffer.length === expectedBuffer.length &&
-      timingSafeEqual(actualBuffer, expectedBuffer)
+      actualBuffer.length === expectedBuffer.length
+      && timingSafeEqual(actualBuffer, expectedBuffer)
     ) {
       return payload
     }
@@ -74,8 +74,8 @@ function unsignCookie(
 
 export function cookies(options: CookiesOptions = {}): Middleware {
   const decode = options.decode ?? safeDecode
-  const secrets =
-    options.secret === undefined
+  const secrets
+    = options.secret === undefined
       ? []
       : Array.isArray(options.secret)
         ? options.secret

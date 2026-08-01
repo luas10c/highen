@@ -235,7 +235,7 @@ describe('RadixRouter', () => {
 
   test('detects error middleware by signature', () => {
     const router = new RadixRouter()
-    const errorMw = ({ error, next }: { error: Error; next: () => void }) => {
+    const errorMw = ({ error, next }: { error: Error, next: () => void }) => {
       void error
       return next()
     }

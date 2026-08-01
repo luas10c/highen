@@ -1,10 +1,10 @@
-export type LoggerLevel =
-  | 'trace'
-  | 'debug'
-  | 'info'
-  | 'warn'
-  | 'error'
-  | 'fatal'
+export type LoggerLevel
+  = | 'trace'
+    | 'debug'
+    | 'info'
+    | 'warn'
+    | 'error'
+    | 'fatal'
 
 const LOGGER_LEVEL_VALUES: Record<LoggerLevel, number> = {
   trace: 0,

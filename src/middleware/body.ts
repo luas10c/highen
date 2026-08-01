@@ -120,14 +120,14 @@ export interface UrlencodedOptions extends BodyParserOptions {
 function indexOfCharset(contentType: string): number {
   for (let i = 0; i <= contentType.length - 8; i++) {
     if (
-      contentType.charCodeAt(i) === 99 &&
-      contentType.charCodeAt(i + 1) === 104 &&
-      contentType.charCodeAt(i + 2) === 97 &&
-      contentType.charCodeAt(i + 3) === 114 &&
-      contentType.charCodeAt(i + 4) === 115 &&
-      contentType.charCodeAt(i + 5) === 101 &&
-      contentType.charCodeAt(i + 6) === 116 &&
-      contentType.charCodeAt(i + 7) === 61
+      contentType.charCodeAt(i) === 99
+      && contentType.charCodeAt(i + 1) === 104
+      && contentType.charCodeAt(i + 2) === 97
+      && contentType.charCodeAt(i + 3) === 114
+      && contentType.charCodeAt(i + 4) === 115
+      && contentType.charCodeAt(i + 5) === 101
+      && contentType.charCodeAt(i + 6) === 116
+      && contentType.charCodeAt(i + 7) === 61
     ) {
       return i
     }
@@ -238,8 +238,8 @@ function matchesCompiledType(
 
   if (compiled.extension) {
     return (
-      contentType.endsWith(`/${compiled.extension}`) ||
-      contentType.endsWith(`+${compiled.extension}`)
+      contentType.endsWith(`/${compiled.extension}`)
+      || contentType.endsWith(`+${compiled.extension}`)
     )
   }
 
@@ -250,8 +250,8 @@ function matchesCompiledType(
   const requestSubtype = contentType.slice(slashIndex + 1)
 
   return (
-    (compiled.type === '*' || compiled.type === requestType) &&
-    (compiled.subtype === '*' || compiled.subtype === requestSubtype)
+    (compiled.type === '*' || compiled.type === requestType)
+    && (compiled.subtype === '*' || compiled.subtype === requestSubtype)
   )
 }
 
@@ -265,9 +265,9 @@ function compileTypeMatcher(
     const normalized = type.trim().toLowerCase()
     const slashIndex = normalized.indexOf('/')
     if (
-      slashIndex !== -1 &&
-      normalized.indexOf('*') === -1 &&
-      normalized === type
+      slashIndex !== -1
+      && normalized.indexOf('*') === -1
+      && normalized === type
     ) {
       return (req) =>
         matchesExactContentType(req.headers['content-type'], normalized)
@@ -305,7 +305,7 @@ function getFirstJsonToken(buf: Buffer): string | undefined {
 /** Reads and decompresses the body, respecting the limit */
 function readRawBody(
   req: Request,
-  options: { inflate: boolean; limit: number }
+  options: { inflate: boolean, limit: number }
 ): Promise<Buffer> {
   const rawEncoding = req.headers['content-encoding']
 
@@ -356,8 +356,8 @@ export function json(options: JsonOptions = {}): Middleware {
   return async ({ request, response, next }) => {
     // 0. Skip rápido se não há body esperado (GET, HEAD, etc.)
     if (
-      !request.headers['content-length'] &&
-      !request.headers['transfer-encoding']
+      !request.headers['content-length']
+      && !request.headers['transfer-encoding']
     ) {
       return next()
     }
@@ -386,7 +386,7 @@ export function json(options: JsonOptions = {}): Middleware {
     try {
       buf = await readRawBody(request, { inflate, limit })
     } catch (err) {
-      const e = err as { status?: number; type?: string; message: string }
+      const e = err as { status?: number, type?: string, message: string }
       return void response
         .status(e.status === 413 ? 413 : e.status === 415 ? 415 : 400)
         .json({ error: e.message, type: e.type })
@@ -402,7 +402,7 @@ export function json(options: JsonOptions = {}): Middleware {
       try {
         verify(request, response, buf, charset)
       } catch (err) {
-        const e = err as { status?: number; message: string; type?: string }
+        const e = err as { status?: number, message: string, type?: string }
         return void response
           .status(e.status ?? 403)
           .json({ error: e.message, type: e.type ?? 'entity.verify.failed' })
@@ -577,8 +577,8 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
   return async ({ request, response, next }) => {
     // 0. Skip quickly if there is no expected body (GET, HEAD, etc.)
     if (
-      !request.headers['content-length'] &&
-      !request.headers['transfer-encoding']
+      !request.headers['content-length']
+      && !request.headers['transfer-encoding']
     ) {
       return next()
     }
@@ -606,7 +606,7 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
     try {
       buf = await readRawBody(request, { inflate, limit })
     } catch (err) {
-      const e = err as { status?: number; type?: string; message: string }
+      const e = err as { status?: number, type?: string, message: string }
       return void response
         .status(e.status === 413 ? 413 : e.status === 415 ? 415 : 400)
         .json({ error: e.message, type: e.type })
@@ -622,7 +622,7 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
       try {
         verify(request, response, buf, charset)
       } catch (err) {
-        const e = err as { status?: number; message: string; type?: string }
+        const e = err as { status?: number, message: string, type?: string }
         return void response
           .status(e.status ?? 403)
           .json({ error: e.message, type: e.type ?? 'entity.verify.failed' })
@@ -638,7 +638,7 @@ export function urlencoded(options: UrlencodedOptions = {}): Middleware {
         ? parseExtended(text, parameterLimit, depth)
         : parseSimple(text, parameterLimit)
     } catch (err) {
-      const e = err as { status?: number; type?: string; message: string }
+      const e = err as { status?: number, type?: string, message: string }
       return void response
         .status(e.status ?? 400)
         .json({ error: e.message, type: e.type ?? 'entity.parse.failed' })

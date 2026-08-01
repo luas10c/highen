@@ -7,12 +7,12 @@ import { normalizeIp } from '#/utils/trust-proxy'
 export type RequestParams = Record<string, unknown>
 export type RequestQuery = ParsedUrlQuery | Record<string, unknown>
 export type RequestFiles = Record<string, unknown>
-export type RequestBody =
-  | Record<string, string>
-  | Record<string, unknown>
-  | Record<string, string | string[]>
-  | string
-  | undefined
+export type RequestBody
+  = | Record<string, string>
+    | Record<string, unknown>
+    | Record<string, string | string[]>
+    | string
+    | undefined
 
 type RequestState<TQuery extends RequestQuery = RequestQuery> = {
   parsedUrl: URL | null
@@ -129,8 +129,8 @@ export class Request<
             index = separator + 1
             continue
           }
-          const value =
-            equals === -1
+          const value
+            = equals === -1
               ? ''
               : Request.#decodeQueryComponent(entry.slice(equals + 1))
           const current = parsed[key]

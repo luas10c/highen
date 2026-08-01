@@ -21,13 +21,13 @@ import type { Response } from './response'
 
 export type NextFunction = (error?: Error) => void | Promise<void>
 
-export type HandlerReturn =
-  | void
-  | undefined
-  | string
-  | unknown[]
-  | Record<string, unknown>
-  | Promise<void | undefined | string | unknown[] | Record<string, unknown>>
+export type HandlerReturn
+  = | void
+    | undefined
+    | string
+    | unknown[]
+    | Record<string, unknown>
+    | Promise<void | undefined | string | unknown[] | Record<string, unknown>>
 
 export type HandlerContext<TRequest extends Request = Request> = {
   request: TRequest
@@ -39,8 +39,8 @@ export type Middleware = (
   ctx: HandlerContext & { next: NextFunction }
 ) => void | Promise<void>
 
-export type ErrorContext<TRequest extends Request = Request> =
-  HandlerContext<TRequest> & {
+export type ErrorContext<TRequest extends Request = Request>
+  = HandlerContext<TRequest> & {
     error: Error
     next: NextFunction
   }
@@ -95,20 +95,20 @@ export interface StandardSchemaV1<TInput = unknown, TOutput = TInput> {
   }
 }
 
-type AwaitedSchemaResult<TValue> =
-  TValue extends PromiseLike<infer TResolved>
+type AwaitedSchemaResult<TValue>
+  = TValue extends PromiseLike<infer TResolved>
     ? AwaitedSchemaResult<TResolved>
     : TValue
 
-type InferValidatedValue<TValue> =
-  Extract<
+type InferValidatedValue<TValue>
+  = Extract<
     AwaitedSchemaResult<TValue>,
     { readonly value: unknown } | { value: unknown }
   > extends { readonly value: infer TOutput }
     ? TOutput
     : Extract<AwaitedSchemaResult<TValue>, { value: unknown }> extends {
-          value: infer TOutput
-        }
+      value: infer TOutput
+    }
       ? TOutput
       : unknown
 
@@ -117,16 +117,16 @@ export type InferSchemaOutput<TSchema> = TSchema extends {
 }
   ? TOutput
   : TSchema extends {
-        readonly '~standard': {
-          readonly types?: { readonly output: infer TOutput }
-        }
-      }
+    readonly '~standard': {
+      readonly types?: { readonly output: infer TOutput }
+    }
+  }
     ? TOutput
     : TSchema extends {
-          readonly '~standard': {
-            readonly validate: (...args: unknown[]) => infer TResult
-          }
-        }
+      readonly '~standard': {
+        readonly validate: (...args: unknown[]) => infer TResult
+      }
+    }
       ? InferValidatedValue<TResult>
       : unknown
 
@@ -225,13 +225,13 @@ export interface TypedMiddleware<
   readonly __validate__?: TRefinement
 }
 
-export type Handler<TRequest extends Request = Request> =
-  TypedMiddleware<TRequest>
+export type Handler<TRequest extends Request = Request>
+  = TypedMiddleware<TRequest>
 export type ErrorMiddleware<TRequest extends Request = Request> = (
   ctx: ErrorContext<TRequest>
 ) => void | Promise<void>
-export type ErrorHandler<TRequest extends Request = Request> =
-  ErrorMiddleware<TRequest>
+export type ErrorHandler<TRequest extends Request = Request>
+  = ErrorMiddleware<TRequest>
 export type AnyHandler = TypedMiddleware<
   Request<RequestBody, RequestParams, RequestQuery, RequestFiles>,
   RequestRefinement
@@ -257,8 +257,8 @@ type MergeRefinement<
     : TRequest['files']
 >
 
-export type ApplyMiddleware<TRequest extends Request, TMiddleware> =
-  TMiddleware extends TypedMiddleware<TRequest, infer TRefinement>
+export type ApplyMiddleware<TRequest extends Request, TMiddleware>
+  = TMiddleware extends TypedMiddleware<TRequest, infer TRefinement>
     ? MergeRefinement<TRequest, TRefinement>
     : never
 
@@ -274,15 +274,15 @@ export type HandlerChain<
 type NonEmptyHandlerChain<
   TRequest extends Request,
   THandlers extends unknown[]
-> =
-  HandlerChain<TRequest, THandlers> extends infer TChain extends unknown[]
+>
+  = HandlerChain<TRequest, THandlers> extends infer TChain extends unknown[]
     ? TChain extends []
       ? never
       : TChain
     : never
 
-type ParamName<TSegment extends string> =
-  TSegment extends `${infer TName}/${string}`
+type ParamName<TSegment extends string>
+  = TSegment extends `${infer TName}/${string}`
     ? ParamName<TName>
     : TSegment extends `${infer TName}?`
       ? TName
@@ -290,8 +290,8 @@ type ParamName<TSegment extends string> =
         ? TName
         : TSegment
 
-type RouteParamKeys<TPath extends string> =
-  TPath extends `${string}:${infer TParam}/${infer TRest}`
+type RouteParamKeys<TPath extends string>
+  = TPath extends `${string}:${infer TParam}/${infer TRest}`
     ? ParamName<TParam> | RouteParamKeys<`/${TRest}`>
     : TPath extends `${string}:${infer TParam}`
       ? ParamName<TParam>

@@ -36,7 +36,7 @@ async function sendRawMultipart(
     path?: string
     contentType?: string
   }
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number, body: string }> {
   const server = app.listen(0)
   const address = server.address()
   const port = typeof address === 'object' && address ? address.port : 0
@@ -53,8 +53,8 @@ async function sendRawMultipart(
           path: options.path ?? '/upload',
           headers: {
             'Content-Type':
-              options.contentType ??
-              `multipart/form-data; boundary=${options.boundary}`,
+              options.contentType
+              ?? `multipart/form-data; boundary=${options.boundary}`,
             'Content-Length': String(body.length)
           }
         },
@@ -266,14 +266,14 @@ describe('multipart middleware', () => {
     const address = server.address()
     const port = typeof address === 'object' && address ? address.port : 0
     const boundary = 'early-limit-boundary'
-    const bodyStart =
-      `--${boundary}\r\n` +
-      'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n' +
-      'Content-Type: text/plain\r\n\r\n' +
-      'a'.repeat(64)
+    const bodyStart
+      = `--${boundary}\r\n`
+        + 'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n'
+        + 'Content-Type: text/plain\r\n\r\n'
+        + 'a'.repeat(64)
 
     try {
-      const response = await new Promise<{ status: number; body: string }>(
+      const response = await new Promise<{ status: number, body: string }>(
         (resolve, reject) => {
           const req = sendHttpRequest(
             {
@@ -679,27 +679,27 @@ describe('multipart middleware', () => {
       {
         name: 'missing final boundary',
         body:
-          '--test-boundary\r\n' +
-          'Content-Disposition: form-data; name="a"\r\n\r\n' +
-          '1',
+          '--test-boundary\r\n'
+          + 'Content-Disposition: form-data; name="a"\r\n\r\n'
+          + '1',
         expectedError: 'Unexpected end of multipart body'
       },
       {
         name: 'invalid boundary separator',
         body:
-          '--test-boundary\r\n' +
-          'Content-Disposition: form-data; name="a"\r\n\r\n' +
-          '1\r\n' +
-          '--test-boundaryxx',
+          '--test-boundary\r\n'
+          + 'Content-Disposition: form-data; name="a"\r\n\r\n'
+          + '1\r\n'
+          + '--test-boundaryxx',
         expectedError: 'Malformed multipart body'
       },
       {
         name: 'malformed part header line',
         body:
-          '--test-boundary\r\n' +
-          'Content-Disposition form-data; name="a"\r\n\r\n' +
-          '1\r\n' +
-          '--test-boundary--\r\n',
+          '--test-boundary\r\n'
+          + 'Content-Disposition form-data; name="a"\r\n\r\n'
+          + '1\r\n'
+          + '--test-boundary--\r\n',
         expectedError: 'Malformed multipart headers'
       }
     ]
@@ -737,11 +737,11 @@ describe('multipart middleware', () => {
     const response = await sendRawMultipart(app, {
       boundary: 'dup-boundary',
       body:
-        '--dup-boundary\r\n' +
-        'Content-Disposition: form-data; name="a"\r\n' +
-        'Content-Disposition: form-data; name="b"\r\n\r\n' +
-        '1\r\n' +
-        '--dup-boundary--\r\n'
+        '--dup-boundary\r\n'
+        + 'Content-Disposition: form-data; name="a"\r\n'
+        + 'Content-Disposition: form-data; name="b"\r\n\r\n'
+        + '1\r\n'
+        + '--dup-boundary--\r\n'
     })
 
     expect(response.status).toBe(400)
@@ -763,10 +763,10 @@ describe('multipart middleware', () => {
     const response = await sendRawMultipart(app, {
       boundary: 'header-limit-boundary',
       body:
-        '--header-limit-boundary\r\n' +
-        'Content-Disposition: form-data; name="abcdefghijklmnopqrstuvwxyz"\r\n\r\n' +
-        '1\r\n' +
-        '--header-limit-boundary--\r\n'
+        '--header-limit-boundary\r\n'
+        + 'Content-Disposition: form-data; name="abcdefghijklmnopqrstuvwxyz"\r\n\r\n'
+        + '1\r\n'
+        + '--header-limit-boundary--\r\n'
     })
 
     expect(response.status).toBe(413)
@@ -993,17 +993,17 @@ describe('multipart middleware', () => {
     const address = server.address()
     const port = typeof address === 'object' && address ? address.port : 0
     const boundary = '----hyperin-stream-test'
-    const partHeader =
-      `--${boundary}\r\n` +
-      'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n' +
-      'Content-Type: text/plain\r\n\r\n'
+    const partHeader
+      = `--${boundary}\r\n`
+        + 'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n'
+        + 'Content-Type: text/plain\r\n\r\n'
     const firstBodyChunk = 'a'.repeat(64)
     const lastBodyChunk = 'b'.repeat(32)
     const firstChunk = Buffer.from(partHeader + firstBodyChunk)
     const secondChunk = Buffer.from(`${lastBodyChunk}\r\n--${boundary}--\r\n`)
 
     try {
-      const response = await new Promise<{ status: number; body: string }>(
+      const response = await new Promise<{ status: number, body: string }>(
         (resolve, reject) => {
           const req = sendHttpRequest(
             {
@@ -1058,11 +1058,11 @@ describe('multipart middleware', () => {
   test('accepts a long quoted boundary and chunked body splits', async () => {
     const app = hyperin()
     const boundary = `hyperin-${'x'.repeat(180)}`
-    const body =
-      `--${boundary}\r\n` +
-      'Content-Disposition: form-data; name="title"\r\n\r\n' +
-      'hello\r\n' +
-      `--${boundary}--\r\n`
+    const body
+      = `--${boundary}\r\n`
+        + 'Content-Disposition: form-data; name="title"\r\n\r\n'
+        + 'hello\r\n'
+        + `--${boundary}--\r\n`
 
     app.use(multipart())
     app.post(
@@ -1076,7 +1076,7 @@ describe('multipart middleware', () => {
     const chunks = [body.slice(0, 17), body.slice(17, 121), body.slice(121)]
 
     try {
-      const response = await new Promise<{ status: number; body: string }>(
+      const response = await new Promise<{ status: number, body: string }>(
         (resolve, reject) => {
           const req = sendHttpRequest(
             {
@@ -1163,10 +1163,10 @@ describe('multipart middleware', () => {
     const port = typeof address === 'object' && address ? address.port : 0
     const boundary = '----hyperin-abort-test'
     const partialBody = Buffer.from(
-      `--${boundary}\r\n` +
-        'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n' +
-        'Content-Type: text/plain\r\n\r\n' +
-        'partial-upload'
+      `--${boundary}\r\n`
+      + 'Content-Disposition: form-data; name="avatar"; filename="a.txt"\r\n'
+      + 'Content-Type: text/plain\r\n\r\n'
+      + 'partial-upload'
     )
 
     try {

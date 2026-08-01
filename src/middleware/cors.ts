@@ -93,8 +93,8 @@ async function resolveOrigin(
   }
 
   if (Array.isArray(origin)) {
-    return reqOrigin &&
-      origin.some((o: RegExp | string) =>
+    return reqOrigin
+      && origin.some((o: RegExp | string) =>
         o instanceof RegExp ? o.test(reqOrigin) : o === reqOrigin
       )
       ? reqOrigin
@@ -159,8 +159,8 @@ export function cors(options: CorsOptions = {}): Middleware {
       const allowedHeaders = cfg.allowedHeaders
         ? toHeaderValue(cfg.allowedHeaders)
         : (request.headers['access-control-request-headers'] as
-            | string
-            | undefined) || ''
+        | string
+        | undefined) || ''
 
       if (allowedHeaders) {
         response.header('Access-Control-Allow-Headers', allowedHeaders)
