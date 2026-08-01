@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { createHmac } from 'node:crypto'
 import request, { type Response } from 'supertest'
 
@@ -17,7 +17,7 @@ function signCookie(value: string, secret: string): string {
 }
 
 describe('cookies middleware', () => {
-  test('parses simple cookies from the request', async () => {
+  it('parses simple cookies from the request', async () => {
     const app = hyperin()
 
     app.use(cookies())
@@ -31,7 +31,7 @@ describe('cookies middleware', () => {
     expect(response.body).toEqual({ theme: 'dark', session: 'abc 123' })
   })
 
-  test('accumulates multiple Set-Cookie headers in the response', async () => {
+  it('accumulates multiple Set-Cookie headers in the response', async () => {
     const app = hyperin()
 
     app.use(cookies())
@@ -50,7 +50,7 @@ describe('cookies middleware', () => {
     ])
   })
 
-  test('accepts tuple-based signature when writing a cookie', async () => {
+  it('accepts tuple-based signature when writing a cookie', async () => {
     const app = hyperin()
 
     app.get('/tuple', ({ response }) => {
@@ -66,7 +66,7 @@ describe('cookies middleware', () => {
     ])
   })
 
-  test('returns 500 when response.cookie uses SameSite=None without Secure', async () => {
+  it('returns 500 when response.cookie uses SameSite=None without Secure', async () => {
     const app = hyperin()
 
     app.get('/set', ({ response }) => {
@@ -83,7 +83,7 @@ describe('cookies middleware', () => {
     })
   })
 
-  test('ignores unsafe cookie keys', async () => {
+  it('ignores unsafe cookie keys', async () => {
     const app = hyperin()
 
     app.use(cookies())
@@ -98,7 +98,7 @@ describe('cookies middleware', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  test('moves valid signed cookies to request.signedCookies', async () => {
+  it('moves valid signed cookies to request.signedCookies', async () => {
     const app = hyperin()
     const secret = 'shhh'
 
@@ -119,7 +119,7 @@ describe('cookies middleware', () => {
     })
   })
 
-  test('supports custom decode function', async () => {
+  it('supports custom decode function', async () => {
     const app = hyperin()
 
     app.use(cookies({ decode: (value) => value.replaceAll('-', ' ') }))

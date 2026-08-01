@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from '@jest/globals'
+import { describe, expect, jest, it } from '@jest/globals'
 import { Socket } from 'node:net'
 
 import { Request } from '#/request'
@@ -17,7 +17,7 @@ function createResponse() {
 }
 
 describe('Response', () => {
-  test('send serializes objects as json', () => {
+  it('send serializes objects as json', () => {
     const { response, end } = createResponse()
 
     response.send({ ok: true })
@@ -31,7 +31,7 @@ describe('Response', () => {
     expect(end).toHaveBeenCalledWith(JSON.stringify({ ok: true }))
   })
 
-  test('text calculates utf-8 content length for non-ascii payloads', () => {
+  it('text calculates utf-8 content length for non-ascii payloads', () => {
     const { response } = createResponse()
 
     response.text('olá')
@@ -42,7 +42,7 @@ describe('Response', () => {
     )
   })
 
-  test('cookie appends multiple set-cookie headers and clearCookie expires values', () => {
+  it('cookie appends multiple set-cookie headers and clearCookie expires values', () => {
     const { response } = createResponse()
 
     response.cookie('session', 'abc')
@@ -54,7 +54,7 @@ describe('Response', () => {
     ])
   })
 
-  test('cookie normalizes sameSite casing', () => {
+  it('cookie normalizes sameSite casing', () => {
     const { response } = createResponse()
 
     response.cookie('session', 'abc', { sameSite: 'lax' })
@@ -64,7 +64,7 @@ describe('Response', () => {
     )
   })
 
-  test('cookie requires secure when sameSite is none', () => {
+  it('cookie requires secure when sameSite is none', () => {
     const { response } = createResponse()
 
     expect(() => {
@@ -72,7 +72,7 @@ describe('Response', () => {
     }).toThrow('SameSite=None requires Secure')
   })
 
-  test('cookie rejects invalid domain characters', () => {
+  it('cookie rejects invalid domain characters', () => {
     const { response } = createResponse()
 
     expect(() => {
@@ -80,7 +80,7 @@ describe('Response', () => {
     }).toThrow('Cookie domain contains invalid characters')
   })
 
-  test('cookie rejects invalid path values', () => {
+  it('cookie rejects invalid path values', () => {
     const { response } = createResponse()
 
     expect(() => {
@@ -92,7 +92,7 @@ describe('Response', () => {
     }).toThrow('Cookie path contains invalid characters')
   })
 
-  test('ignores subsequent body writes after the response was sent', () => {
+  it('ignores subsequent body writes after the response was sent', () => {
     const { response, end } = createResponse()
 
     response.send('first')
@@ -103,7 +103,7 @@ describe('Response', () => {
     expect(response.getHeader('Content-Type')).toBe('text/plain; charset=utf-8')
   })
 
-  test('preserves a custom content-type set with header before send', () => {
+  it('preserves a custom content-type set with header before send', () => {
     const { response, end } = createResponse()
 
     response.header('Content-Type', 'image/svg+xml; charset=utf-8')

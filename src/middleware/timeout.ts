@@ -44,7 +44,7 @@ export function timeout(options: TimeoutOptions = {}): Middleware {
       return void (await next())
     }
 
-    request.locals.abortSignal = request.signal
+    request.locals.abortSignal = request.abortSignal
 
     let timedOut = false
 

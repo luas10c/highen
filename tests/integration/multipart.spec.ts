@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { request as sendHttpRequest } from 'node:http'
 import type { Readable } from 'node:stream'
 import request, { type Response } from 'supertest'
@@ -79,7 +79,7 @@ async function sendRawMultipart(
 }
 
 describe('multipart middleware', () => {
-  test('parses fields and files with onFile', async () => {
+  it('parses fields and files with onFile', async () => {
     const app = hyperin()
 
     app.use(
@@ -134,7 +134,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns 400 when boundary is missing', async () => {
+  it('returns 400 when boundary is missing', async () => {
     const app = hyperin()
 
     app.use(multipart())
@@ -156,7 +156,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns 400 when boundary is invalid', async () => {
+  it('returns 400 when boundary is invalid', async () => {
     const app = hyperin()
 
     app.use(multipart())
@@ -178,7 +178,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns 413 when multipart body exceeds configured limit', async () => {
+  it('returns 413 when multipart body exceeds configured limit', async () => {
     const app = hyperin()
 
     app.use(multipart({ limits: { totalSize: 4 } }))
@@ -199,7 +199,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('falls through when content-type is not multipart/form-data', async () => {
+  it('falls through when content-type is not multipart/form-data', async () => {
     const app = hyperin()
 
     app.use(multipart())
@@ -214,7 +214,7 @@ describe('multipart middleware', () => {
     expect(response.body).toEqual({ files: {} })
   })
 
-  test('returns 413 when a single file field exceeds its maxFileSize limit', async () => {
+  it('returns 413 when a single file field exceeds its maxFileSize limit', async () => {
     const app = hyperin()
 
     app.use(
@@ -247,7 +247,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns maxFileSize errors before the multipart request finishes', async () => {
+  it('returns maxFileSize errors before the multipart request finishes', async () => {
     const app = hyperin()
 
     app.use(
@@ -316,7 +316,7 @@ describe('multipart middleware', () => {
     }
   })
 
-  test('returns 400 when a required file field is missing', async () => {
+  it('returns 400 when a required file field is missing', async () => {
     const app = hyperin()
 
     app.use(
@@ -342,7 +342,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('allows missing file fields when required is false', async () => {
+  it('allows missing file fields when required is false', async () => {
     const app = hyperin()
 
     app.use(
@@ -371,7 +371,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns 413 when an array file exceeds its maxFileSize limit', async () => {
+  it('returns 413 when an array file exceeds its maxFileSize limit', async () => {
     const app = hyperin()
 
     app.use(
@@ -402,7 +402,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('accepts unlimited array files and sizes when limits are omitted', async () => {
+  it('accepts unlimited array files and sizes when limits are omitted', async () => {
     const app = hyperin()
 
     app.use(
@@ -438,7 +438,7 @@ describe('multipart middleware', () => {
     ])
   })
 
-  test('processes single and array file fields without reusing streams', async () => {
+  it('processes single and array file fields without reusing streams', async () => {
     const app = hyperin()
 
     app.use(
@@ -504,7 +504,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('rejects file fields with unsupported MIME types', async () => {
+  it('rejects file fields with unsupported MIME types', async () => {
     const app = hyperin()
 
     app.use(
@@ -535,7 +535,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('accepts generic octet-stream uploads when filename extension matches mimeTypes', async () => {
+  it('accepts generic octet-stream uploads when filename extension matches mimeTypes', async () => {
     const app = hyperin()
 
     app.use(
@@ -570,7 +570,7 @@ describe('multipart middleware', () => {
     )
   })
 
-  test('accepts multipart content type lists sent from OpenAPI encoding', async () => {
+  it('accepts multipart content type lists sent from OpenAPI encoding', async () => {
     const app = hyperin()
 
     app.use(
@@ -605,7 +605,7 @@ describe('multipart middleware', () => {
     )
   })
 
-  test('accepts any file type when mimeTypes is omitted', async () => {
+  it('accepts any file type when mimeTypes is omitted', async () => {
     const app = hyperin()
 
     app.use(
@@ -642,7 +642,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('returns an error when onFile rejects without hanging the upload', async () => {
+  it('returns an error when onFile rejects without hanging the upload', async () => {
     const app = hyperin()
 
     app.use(
@@ -669,7 +669,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('rejects malformed multipart payload variants', async () => {
+  it('rejects malformed multipart payload variants', async () => {
     const cases = [
       {
         name: 'invalid opening boundary',
@@ -726,7 +726,7 @@ describe('multipart middleware', () => {
     }
   })
 
-  test('rejects duplicate headers within a multipart part', async () => {
+  it('rejects duplicate headers within a multipart part', async () => {
     const app = hyperin()
     app.use(multipart())
     app.post(
@@ -752,7 +752,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('rejects multipart parts whose headers exceed maxHeaderSize', async () => {
+  it('rejects multipart parts whose headers exceed maxHeaderSize', async () => {
     const app = hyperin()
     app.use(multipart({ limits: { maxHeaderSize: 32 } }))
     app.post(
@@ -777,7 +777,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('rejects array file fields with too many uploaded files', async () => {
+  it('rejects array file fields with too many uploaded files', async () => {
     const app = hyperin()
 
     app.use(
@@ -811,7 +811,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('rejects unexpected multipart file fields when allowlist is configured', async () => {
+  it('rejects unexpected multipart file fields when allowlist is configured', async () => {
     const app = hyperin()
 
     app.use(
@@ -841,7 +841,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('supports array file fields and accumulates request.files[fieldname]', async () => {
+  it('supports array file fields and accumulates request.files[fieldname]', async () => {
     const app = hyperin()
 
     app.use(
@@ -909,7 +909,7 @@ describe('multipart middleware', () => {
     })
   })
 
-  test('respects stream.highWaterMark for onFile streams', async () => {
+  it('respects stream.highWaterMark for onFile streams', async () => {
     const app = hyperin()
     let writableHighWaterMark = 0
 
@@ -942,7 +942,7 @@ describe('multipart middleware', () => {
     expect(writableHighWaterMark).toBe(1024)
   })
 
-  test('exposes the incoming file stream before the whole upload finishes', async () => {
+  it('exposes the incoming file stream before the whole upload finishes', async () => {
     const app = hyperin()
     let resolveFirstChunk: (() => void) | undefined
     const firstChunkSeen = new Promise<void>((resolve, reject) => {
@@ -1055,7 +1055,7 @@ describe('multipart middleware', () => {
     }
   })
 
-  test('accepts a long quoted boundary and chunked body splits', async () => {
+  it('accepts a long quoted boundary and chunked body splits', async () => {
     const app = hyperin()
     const boundary = `hyperin-${'x'.repeat(180)}`
     const body
@@ -1112,7 +1112,7 @@ describe('multipart middleware', () => {
     }
   })
 
-  test('ignores unsafe multipart field names', async () => {
+  it('ignores unsafe multipart field names', async () => {
     const app = hyperin()
 
     app.use(multipart())
@@ -1138,7 +1138,7 @@ describe('multipart middleware', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  test('aborted multipart uploads release streams and keep the server healthy', async () => {
+  it('aborted multipart uploads release streams and keep the server healthy', async () => {
     const app = hyperin()
     let streamClosed = false
 

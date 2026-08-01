@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { setTimeout } from 'node:timers/promises'
 import request, { type Response } from 'supertest'
 
@@ -8,7 +8,7 @@ import { compress } from '#/middleware/compress'
 import { timeout } from '#/middleware/timeout'
 
 describe('timeout middleware', () => {
-  test('responds with timeout when request takes too long', async () => {
+  it('responds with timeout when request takes too long', async () => {
     const app = hyperin()
 
     app.use(timeout({ delay: 20 }))
@@ -24,7 +24,7 @@ describe('timeout middleware', () => {
     expect(response.headers.connection).toBe('close')
   })
 
-  test('allows customizing timeout status and handler', async () => {
+  it('allows customizing timeout status and handler', async () => {
     const app = hyperin()
 
     app.use(
@@ -47,7 +47,7 @@ describe('timeout middleware', () => {
     expect(response.body).toEqual({ error: 'Service Unavailable' })
   })
 
-  test('does not affect fast requests', async () => {
+  it('does not affect fast requests', async () => {
     const app = hyperin()
 
     app.use(timeout({ delay: 100 }))
@@ -59,7 +59,7 @@ describe('timeout middleware', () => {
     expect(response.text).toBe('ok')
   })
 
-  test('exposes cooperative cancellation through request.signal', async () => {
+  it('exposes cooperative cancellation through request.abortSignal', async () => {
     const app = hyperin()
     let completed = false
 
@@ -71,7 +71,7 @@ describe('timeout middleware', () => {
           resolve()
         }, 50)
 
-        request.signal.addEventListener(
+        request.abortSignal.addEventListener(
           'abort',
           () => {
             clearTimeout(timer)
@@ -90,7 +90,7 @@ describe('timeout middleware', () => {
     expect(completed).toBe(false)
   })
 
-  test('still times out correctly when combined with body parsing', async () => {
+  it('still times out correctly when combined with body parsing', async () => {
     const app = hyperin()
 
     app.use(timeout({ delay: 20 }))
@@ -109,7 +109,7 @@ describe('timeout middleware', () => {
     expect(response.body).toEqual({ error: 'Request Timeout' })
   })
 
-  test('still times out correctly when combined with compression', async () => {
+  it('still times out correctly when combined with compression', async () => {
     const app = hyperin()
 
     app.use(timeout({ delay: 20 }))

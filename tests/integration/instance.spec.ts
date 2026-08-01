@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from '@jest/globals'
+import { afterEach, describe, expect, jest, it } from '@jest/globals'
 import { Agent, request as sendHttpRequest } from 'node:http'
 import type { Socket } from 'node:net'
 import { Duplex } from 'node:stream'
@@ -31,7 +31,7 @@ describe('Instance integration', () => {
     jest.restoreAllMocks()
   })
 
-  test('returns string handler output as text with x-powered-by header enabled', async () => {
+  it('returns string handler output as text with x-powered-by header enabled', async () => {
     const app = hyperin()
     app.get('/hello', () => 'ok')
 
@@ -44,7 +44,7 @@ describe('Instance integration', () => {
     expect(response.headers['x-powered-by']).toBe('Hyperin')
   })
 
-  test('allows disabling the X-Powered-By header', async () => {
+  it('allows disabling the X-Powered-By header', async () => {
     const app = hyperin()
 
     app.disable('x-powered-by')
@@ -56,7 +56,7 @@ describe('Instance integration', () => {
     expect(response.headers['x-powered-by']).toBeUndefined()
   })
 
-  test('executes global middlewares before the route', async () => {
+  it('executes global middlewares before the route', async () => {
     const app = createInstance()
     const calls: string[] = []
 
@@ -92,7 +92,7 @@ describe('Instance integration', () => {
     ])
   })
 
-  test('mount registers sub-app at prefix', async () => {
+  it('mount registers sub-app at prefix', async () => {
     const app = createInstance()
     const sub = createInstance()
 
@@ -105,7 +105,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ status: 'ok' })
   })
 
-  test('mount preserves sub-app middlewares for mounted routes', async () => {
+  it('mount preserves sub-app middlewares for mounted routes', async () => {
     const app = createInstance()
     const sub = createInstance()
 
@@ -130,7 +130,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('mount preserves sub-app error middlewares for mounted routes', async () => {
+  it('mount preserves sub-app error middlewares for mounted routes', async () => {
     const app = createInstance()
     const sub = createInstance()
 
@@ -153,7 +153,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('supports nested mounted applications', async () => {
+  it('supports nested mounted applications', async () => {
     const app = createInstance()
     const api = createInstance()
     const admin = createInstance()
@@ -168,7 +168,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ok: true })
   })
 
-  test('runs parent and mounted middlewares in a stable order', async () => {
+  it('runs parent and mounted middlewares in a stable order', async () => {
     const app = createInstance()
     const sub = createInstance()
     const calls: string[] = []
@@ -205,7 +205,7 @@ describe('Instance integration', () => {
     ])
   })
 
-  test('continues the chain when a sync middleware calls next without returning it', async () => {
+  it('continues the chain when a sync middleware calls next without returning it', async () => {
     const app = createInstance()
     const calls: string[] = []
 
@@ -228,7 +228,7 @@ describe('Instance integration', () => {
     expect(calls).toEqual(['mw-before', 'mw-after-sync', 'route'])
   })
 
-  test('validates route params declared as a schema field map', async () => {
+  it('validates route params declared as a schema field map', async () => {
     const app = createInstance()
 
     app.get('/:email', ({ request }) => ({ email: request.params.email }), {
@@ -243,7 +243,7 @@ describe('Instance integration', () => {
     expect(invalidResponse.status).toBe(422)
   })
 
-  test('preserves request.url in scoped middleware', async () => {
+  it('preserves request.url in scoped middleware', async () => {
     const app = createInstance()
 
     app.use('/welcome', ({ request, response }) => {
@@ -264,7 +264,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('handler initializes request extension fields on plain incoming messages', async () => {
+  it('handler initializes request extension fields on plain incoming messages', async () => {
     const app = createInstance()
     const socket = new Duplex({
       read() {},
@@ -296,7 +296,7 @@ describe('Instance integration', () => {
     ).resolves.toBeUndefined()
   })
 
-  test('exposes forwarded ip only when trust proxy is enabled in app flow', async () => {
+  it('exposes forwarded ip only when trust proxy is enabled in app flow', async () => {
     const app = createInstance()
 
     app.get('/ip', ({ request }) => ({ ip: request.ipAddress }))
@@ -317,7 +317,7 @@ describe('Instance integration', () => {
     expect(proxied.body).toEqual({ ip: '198.51.100.1' })
   })
 
-  test('supports trust proxy hop counts through app.set', async () => {
+  it('supports trust proxy hop counts through app.set', async () => {
     const app = createInstance()
 
     app.set('trust proxy', 1)
@@ -331,7 +331,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '203.0.113.8' })
   })
 
-  test('supports trust proxy boolean true through app.set', async () => {
+  it('supports trust proxy boolean true through app.set', async () => {
     const app = createInstance()
 
     app.set('trust proxy', true)
@@ -345,7 +345,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '198.51.100.1' })
   })
 
-  test('supports trust proxy allowlists through app.set', async () => {
+  it('supports trust proxy allowlists through app.set', async () => {
     const app = createInstance()
 
     app.set('trust proxy', ['127.0.0.1', '::1'])
@@ -359,7 +359,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '198.51.100.1' })
   })
 
-  test('supports trust proxy functions through app.set', async () => {
+  it('supports trust proxy functions through app.set', async () => {
     const app = createInstance()
 
     app.set('trust proxy', ({ remoteAddress }) => {
@@ -375,7 +375,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '198.51.100.1' })
   })
 
-  test('ignores forwarded ip when trust proxy function rejects peer', async () => {
+  it('ignores forwarded ip when trust proxy function rejects peer', async () => {
     const app = createInstance()
 
     app.set('trust proxy', ({ remoteAddress }) => remoteAddress === '10.0.0.1')
@@ -389,7 +389,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '127.0.0.1' })
   })
 
-  test('supports async trust proxy functions through app.set', async () => {
+  it('supports async trust proxy functions through app.set', async () => {
     const app = createInstance()
     let calls = 0
 
@@ -409,7 +409,7 @@ describe('Instance integration', () => {
     expect(calls).toBe(1)
   })
 
-  test('ignores forwarded ip when async trust proxy function rejects peer', async () => {
+  it('ignores forwarded ip when async trust proxy function rejects peer', async () => {
     const app = createInstance()
 
     app.set('trust proxy', async () => false)
@@ -423,7 +423,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '127.0.0.1' })
   })
 
-  test('disable trust proxy ignores forwarded headers after enable', async () => {
+  it('disable trust proxy ignores forwarded headers after enable', async () => {
     const app = createInstance()
 
     app.enable('trust proxy')
@@ -438,7 +438,7 @@ describe('Instance integration', () => {
     expect(response.body).toEqual({ ip: '127.0.0.1' })
   })
 
-  test('rejects invalid trust proxy values through app.set', () => {
+  it('rejects invalid trust proxy values through app.set', () => {
     const app = createInstance()
 
     expect(() => app.set('trust proxy', -1)).toThrow(
@@ -452,7 +452,7 @@ describe('Instance integration', () => {
     ).toThrow('Invalid value for trust proxy')
   })
 
-  test('shutdown closes the public server instance', async () => {
+  it('shutdown closes the public server instance', async () => {
     const app = createInstance()
 
     app.get('/health', () => ({ ok: true }))
@@ -464,7 +464,7 @@ describe('Instance integration', () => {
     expect(server.listening).toBe(false)
   })
 
-  test('shutdown runs onShutdown when requests are drained', async () => {
+  it('shutdown runs onShutdown when requests are drained', async () => {
     const app = createInstance()
     const onShutdown = jest.fn<() => void>()
 
@@ -476,7 +476,7 @@ describe('Instance integration', () => {
     expect(onShutdown).toHaveBeenCalledTimes(1)
   })
 
-  test('shutdown waits for in-flight requests before resolving', async () => {
+  it('shutdown waits for in-flight requests before resolving', async () => {
     const app = createInstance()
     const onShutdown = jest.fn<() => void>()
     let releaseRequest!: () => void
@@ -553,7 +553,7 @@ describe('Instance integration', () => {
     }
   })
 
-  test('shutdown runs onTimeout when in-flight requests do not drain', async () => {
+  it('shutdown runs onTimeout when in-flight requests do not drain', async () => {
     const app = createInstance()
     const onShutdown = jest.fn<() => void>()
     const onTimeout = jest.fn<() => void>()
@@ -600,7 +600,7 @@ describe('Instance integration', () => {
     expect(onShutdown).not.toHaveBeenCalled()
   })
 
-  test('rejects keep-alive requests that arrive after shutdown starts', async () => {
+  it('rejects keep-alive requests that arrive after shutdown starts', async () => {
     const app = createInstance()
     const agent = new Agent({ keepAlive: true, maxSockets: 1 })
     let releaseFirstRequest!: () => void
@@ -662,7 +662,7 @@ describe('Instance integration', () => {
     }
   })
 
-  test('graceful registers signal handlers and runs configured callbacks', async () => {
+  it('graceful registers signal handlers and runs configured callbacks', async () => {
     const app = createInstance()
     const handlers = new Map<string | symbol, (...args: unknown[]) => void>()
     const onShutdown = jest.fn<() => void>()
@@ -691,7 +691,7 @@ describe('Instance integration', () => {
     expect(onGracefulExit).toHaveBeenCalledWith({ code: 7 })
   })
 
-  test('gracefulExit runs shutdown and graceful exit hooks without exiting when autoExit is false', async () => {
+  it('gracefulExit runs shutdown and graceful exit hooks without exiting when autoExit is false', async () => {
     const app = createInstance()
     const exitSpy = jest.spyOn(process, 'exit')
     const onShutdown = jest.fn<() => void>()
@@ -708,7 +708,7 @@ describe('Instance integration', () => {
     expect(exitSpy).not.toHaveBeenCalled()
   })
 
-  test('gracefulExit exits with the provided code when autoExit is true', async () => {
+  it('gracefulExit exits with the provided code when autoExit is true', async () => {
     const app = createInstance()
     const exitSpy = jest
       .spyOn(process, 'exit')
@@ -719,7 +719,7 @@ describe('Instance integration', () => {
     expect(exitSpy).toHaveBeenCalledWith(3)
   })
 
-  test('graceful replaces previous process signal handlers instead of accumulating them', () => {
+  it('graceful replaces previous process signal handlers instead of accumulating them', () => {
     const app = createInstance()
     const onceSpy = jest
       .spyOn(process, 'once')
@@ -745,7 +745,7 @@ describe('Instance integration', () => {
     )
   })
 
-  test('gracefulExit propagates onGracefulExit errors when autoExit is false', async () => {
+  it('gracefulExit propagates onGracefulExit errors when autoExit is false', async () => {
     const app = createInstance()
 
     await expect(
@@ -758,7 +758,7 @@ describe('Instance integration', () => {
     ).rejects.toThrow('graceful exit failed')
   })
 
-  test('gracefulExit propagates shutdown errors when autoExit is false', async () => {
+  it('gracefulExit propagates shutdown errors when autoExit is false', async () => {
     const app = createInstance()
 
     await expect(
@@ -771,7 +771,7 @@ describe('Instance integration', () => {
     ).rejects.toThrow('shutdown failed')
   })
 
-  test('gracefulExit rejects when onGracefulExit exceeds the timeout and autoExit is false', async () => {
+  it('gracefulExit rejects when onGracefulExit exceeds the timeout and autoExit is false', async () => {
     const app = createInstance()
 
     await expect(
@@ -783,7 +783,7 @@ describe('Instance integration', () => {
     ).rejects.toThrow('Graceful exit timed out')
   })
 
-  test('error middleware intercepts exceptions', async () => {
+  it('error middleware intercepts exceptions', async () => {
     const app = createInstance()
 
     app.use(async ({ error, response }) => {
@@ -800,7 +800,7 @@ describe('Instance integration', () => {
     expect(response.body as ErrorResponse).toEqual({ error: 'kaboom' })
   })
 
-  test('error middleware can delegate back to framework with next(error)', async () => {
+  it('error middleware can delegate back to framework with next(error)', async () => {
     const app = createInstance()
 
     app.use(async ({ error, next }) => {
@@ -821,7 +821,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('falls back to 500 when error middleware does not send a response', async () => {
+  it('falls back to 500 when error middleware does not send a response', async () => {
     const app = createInstance()
 
     app.use(async ({ next }) => {
@@ -841,7 +841,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('runs the default error fallback only once after delegated error middleware', async () => {
+  it('runs the default error fallback only once after delegated error middleware', async () => {
     const app = createInstance()
     let messageReads = 0
 
@@ -869,7 +869,7 @@ describe('Instance integration', () => {
     expect(messageReads).toBe(0)
   })
 
-  test('normal middleware can forward errors with next(error)', async () => {
+  it('normal middleware can forward errors with next(error)', async () => {
     const app = createInstance()
 
     app.use(async ({ next }) => {
@@ -887,7 +887,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('returns 405 with Allow header when path exists for other methods', async () => {
+  it('returns 405 with Allow header when path exists for other methods', async () => {
     const app = createInstance()
 
     app.get('/users', () => ({ ok: true }))
@@ -903,7 +903,7 @@ describe('Instance integration', () => {
     })
   })
 
-  test('does not try to rewrite the response after headers were already sent', async () => {
+  it('does not try to rewrite the response after headers were already sent', async () => {
     const app = createInstance()
 
     app.get('/partial-error', ({ response }) => {
@@ -927,7 +927,7 @@ describe('Instance integration', () => {
     expect(response.body).toBe('partial')
   })
 
-  test('returns 404 when route does not exist', async () => {
+  it('returns 404 when route does not exist', async () => {
     const app = createInstance()
 
     const response: Response = await request(app).get('/missing')
@@ -937,7 +937,7 @@ describe('Instance integration', () => {
     expect(body).toEqual({ statusCode: 404, message: 'Not Found' })
   })
 
-  test('rejects oversized request targets before reaching the app', async () => {
+  it('rejects oversized request targets before reaching the app', async () => {
     const app = createInstance()
     let handled = false
 
@@ -979,7 +979,7 @@ describe('Instance integration', () => {
     }
   })
 
-  test('rejects requests with too many headers before reaching the app', async () => {
+  it('rejects requests with too many headers before reaching the app', async () => {
     const app = createInstance()
     let handled = false
 
@@ -1018,7 +1018,7 @@ describe('Instance integration', () => {
     }
   })
 
-  test('propagates client abort through request.signal and keeps the server healthy', async () => {
+  it('propagates client abort through request.abortSignal and keeps the server healthy', async () => {
     const app = createInstance()
     let aborted = false
     let requestAborted!: () => void
@@ -1028,7 +1028,7 @@ describe('Instance integration', () => {
 
     app.post('/stream', async ({ request }) => {
       await new Promise<void>((resolve) => {
-        request.signal.addEventListener(
+        request.abortSignal.addEventListener(
           'abort',
           () => {
             aborted = true

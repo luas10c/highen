@@ -226,7 +226,7 @@ export class Request<
     return state.parsedUrl
   }
 
-  get signal(): AbortSignal {
+  get abortSignal(): AbortSignal {
     const state = initRequestState(this)
     if (!state.abortController) {
       state.abortController = new AbortController()

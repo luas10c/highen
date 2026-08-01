@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 
 import {
   normalizeIp,
@@ -8,19 +8,19 @@ import {
 } from '#/utils/trust-proxy'
 
 describe('trust proxy utilities', () => {
-  test('normalizes IPv4-mapped IPv6 addresses', () => {
+  it('normalizes IPv4-mapped IPv6 addresses', () => {
     expect(normalizeIp('::ffff:127.0.0.1')).toBe('127.0.0.1')
     expect(normalizeIp('fe80::1%lo0')).toBe('fe80::1')
   })
 
-  test('parses forwarded header chains', () => {
+  it('parses forwarded header chains', () => {
     expect(parseForwardedHeader('198.51.100.1, 203.0.113.8')).toEqual([
       '198.51.100.1',
       '203.0.113.8'
     ])
   })
 
-  test('resolves client ip for trusted hop counts', async () => {
+  it('resolves client ip for trusted hop counts', async () => {
     await expect(
       resolveTrustedClientIp('10.0.0.1', '198.51.100.1, 203.0.113.8', 1)
     ).resolves.toBe('203.0.113.8')
@@ -30,7 +30,7 @@ describe('trust proxy utilities', () => {
     ).resolves.toBe('198.51.100.1')
   })
 
-  test('resolves client ip for trusted CIDR allowlists', async () => {
+  it('resolves client ip for trusted CIDR allowlists', async () => {
     await expect(
       resolveTrustedClientIp('10.1.2.3', '198.51.100.1', ['10.0.0.0/8'])
     ).resolves.toBe('198.51.100.1')
@@ -40,7 +40,7 @@ describe('trust proxy utilities', () => {
     ).resolves.toBe('10.1.2.3')
   })
 
-  test('supports async custom trust proxy functions', async () => {
+  it('supports async custom trust proxy functions', async () => {
     const trustProxy = async ({
       remoteAddress
     }: {
@@ -59,7 +59,7 @@ describe('trust proxy utilities', () => {
     ).resolves.toBe(true)
   })
 
-  test('ignores forwarded headers when custom trust proxy returns false', async () => {
+  it('ignores forwarded headers when custom trust proxy returns false', async () => {
     const trustProxy = ({ remoteAddress }: { remoteAddress?: string }) => {
       return remoteAddress === '10.0.0.1'
     }
@@ -73,7 +73,7 @@ describe('trust proxy utilities', () => {
     ).resolves.toBe(false)
   })
 
-  test('ignores forwarded headers when async trust proxy returns false', async () => {
+  it('ignores forwarded headers when async trust proxy returns false', async () => {
     const trustProxy = async () => false
 
     await expect(
@@ -85,7 +85,7 @@ describe('trust proxy utilities', () => {
     ).resolves.toBe(false)
   })
 
-  test('does not trust invalid or zero hop counts', async () => {
+  it('does not trust invalid or zero hop counts', async () => {
     await expect(
       resolveTrustedClientIp('10.0.0.1', '198.51.100.1', 0)
     ).resolves.toBe('10.0.0.1')

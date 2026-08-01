@@ -1,11 +1,11 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 
 import { cors } from '#/middleware/cors'
 import { hyperin } from '#/instance'
 
 describe('CORS middleware', () => {
-  test('preflight default responds with CORS headers', async () => {
+  it('preflight default responds with CORS headers', async () => {
     const app = hyperin()
     app.use(cors())
     app.get('/resource', () => ({ ok: true }))
@@ -20,7 +20,7 @@ describe('CORS middleware', () => {
     expect(response.headers['access-control-allow-methods']).toContain('POST')
   })
 
-  test('origin: true reflects origin and sends Vary and credentials', async () => {
+  it('origin: true reflects origin and sends Vary and credentials', async () => {
     const app = hyperin()
     app.use(cors({ origin: true, credentials: true }))
     app.get('/resource', ({ response }) => {
@@ -38,7 +38,7 @@ describe('CORS middleware', () => {
     expect(response.headers.vary).toBe('Origin')
   })
 
-  test('static origin blocks disallowed origin on simple request', async () => {
+  it('static origin blocks disallowed origin on simple request', async () => {
     const app = hyperin()
     app.use(cors({ origin: 'https://allowed.test' }))
     app.get('/resource', ({ response }) => {
@@ -53,7 +53,7 @@ describe('CORS middleware', () => {
     expect(response.headers['access-control-allow-origin']).toBeUndefined()
   })
 
-  test('reflects request origin when credentials are enabled with wildcard origin', async () => {
+  it('reflects request origin when credentials are enabled with wildcard origin', async () => {
     const app = hyperin()
     app.use(cors({ credentials: true }))
     app.get('/resource', ({ response }) => {
@@ -72,7 +72,7 @@ describe('CORS middleware', () => {
     expect(response.headers.vary).toBe('Origin')
   })
 
-  test('reflects requested headers on preflight when allowedHeaders is omitted', async () => {
+  it('reflects requested headers on preflight when allowedHeaders is omitted', async () => {
     const app = hyperin()
     app.use(cors())
     app.post('/resource', () => ({ ok: true }))
@@ -90,7 +90,7 @@ describe('CORS middleware', () => {
     expect(response.headers.vary).toContain('Access-Control-Request-Headers')
   })
 
-  test('supports dynamic async origin resolver', async () => {
+  it('supports dynamic async origin resolver', async () => {
     const app = hyperin()
     app.use(
       cors({

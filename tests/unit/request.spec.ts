@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { Socket } from 'node:net'
 
 import { Request } from '#/request'
@@ -11,7 +11,7 @@ function createRequest(url = '/'): Request {
 }
 
 describe('Request', () => {
-  test('parses path from absolute urls and keeps parsedUrl available', () => {
+  it('parses path from absolute urls and keeps parsedUrl available', () => {
     const request = createRequest('https://example.com/users/42?foo=bar+baz')
 
     expect(request.path).toBe('/users/42')
@@ -19,7 +19,7 @@ describe('Request', () => {
     expect(request.parsedUrl.searchParams.get('foo')).toBe('bar baz')
   })
 
-  test('decodes query strings and ignores unsafe keys after parsed target is set', () => {
+  it('decodes query strings and ignores unsafe keys after parsed target is set', () => {
     const request = createRequest('/search?q=hello%20world&__proto__=x')
 
     request.setParsedTarget('/search', 'q=hello%20world&__proto__=x')
@@ -28,7 +28,7 @@ describe('Request', () => {
     expect(({} as Record<string, unknown>).x).toBeUndefined()
   })
 
-  test('preserves repeated query keys as arrays', () => {
+  it('preserves repeated query keys as arrays', () => {
     const request = createRequest('/search?tag=a&tag=b&tag=c')
 
     request.setParsedTarget('/search', 'tag=a&tag=b&tag=c')
@@ -36,7 +36,7 @@ describe('Request', () => {
     expect(request.query).toEqual({ tag: ['a', 'b', 'c'] })
   })
 
-  test('recomputes path and query when parsed target changes', () => {
+  it('recomputes path and query when parsed target changes', () => {
     const request = createRequest('/users?foo=bar')
 
     request.setParsedTarget('/admin', 'page=2')
@@ -50,7 +50,7 @@ describe('Request', () => {
     expect(request.query).toEqual({})
   })
 
-  test('prefers the trusted client ip cached during dispatch', () => {
+  it('prefers the trusted client ip cached during dispatch', () => {
     const request = createRequest('/health')
 
     Object.defineProperty(request.socket, 'remoteAddress', {
@@ -65,21 +65,21 @@ describe('Request', () => {
     expect(request.ipAddress).toBe('198.51.100.1')
   })
 
-  test('lazily aborts signal when request is aborted', () => {
+  it('lazily aborts signal when request is aborted', () => {
     const request = createRequest('/slow')
-    const signal = request.signal
+    const signal = request.abortSignal
 
     request.emit('aborted')
 
     expect(signal.aborted).toBe(true)
   })
 
-  test('does not register duplicate aborted listeners when signal is accessed repeatedly', () => {
+  it('does not register duplicate aborted listeners when signal is accessed repeatedly', () => {
     const request = createRequest('/slow')
 
-    void request.signal
-    void request.signal
-    void request.signal
+    void request.abortSignal
+    void request.abortSignal
+    void request.abortSignal
 
     expect(request.listenerCount('aborted')).toBe(1)
   })

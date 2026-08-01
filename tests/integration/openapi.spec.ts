@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from '@jest/globals'
+import { afterEach, describe, expect, it } from '@jest/globals'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -187,7 +187,7 @@ describe('OpenAPI integration', () => {
     clearOpenAPIRegistry()
   })
 
-  test('derives route contract validation and documentation', async () => {
+  it('derives route contract validation and documentation', async () => {
     const app = hyperin()
     const createUserBody = objectSchema(
       {
@@ -270,7 +270,7 @@ describe('OpenAPI integration', () => {
     expect(operation.responses['201'].description).toBe('User created')
   })
 
-  test('exposes the document at a custom path', async () => {
+  it('exposes the document at a custom path', async () => {
     const app = hyperin()
 
     app.get('/health', () => ({ ok: true }))
@@ -300,7 +300,7 @@ describe('OpenAPI integration', () => {
     expect(defaultPathResponse.status).toBe(404)
   })
 
-  test('consumes the generated file without regenerating on request', async () => {
+  it('consumes the generated file without regenerating on request', async () => {
     const app = hyperin()
     const directory = await mkdtemp(join(tmpdir(), 'hyperin-openapi-'))
     const file = join(directory, 'openapi.json')
@@ -358,7 +358,7 @@ describe('OpenAPI integration', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  test('writes the generated document to file on first request when no file exists', async () => {
+  it('writes the generated document to file on first request when no file exists', async () => {
     const app = hyperin()
     const directory = await mkdtemp(join(tmpdir(), 'hyperin-openapi-'))
     const file = join(directory, 'openapi.json')
@@ -394,7 +394,7 @@ describe('OpenAPI integration', () => {
     }
   })
 
-  test('returns validation issues in the errors format', async () => {
+  it('returns validation issues in the errors format', async () => {
     const app = hyperin()
 
     app.use(json())
@@ -458,7 +458,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('documents standard schema with draft-07 fallback and outputs for responses', async () => {
+  it('documents standard schema with draft-07 fallback and outputs for responses', async () => {
     const app = hyperin()
     const createUserBody = draft07OnlyObjectSchema(
       {
@@ -530,7 +530,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('documents multipart route bodies as multipart/form-data', async () => {
+  it('documents multipart route bodies as multipart/form-data', async () => {
     const app = hyperin()
     const createUserBody = objectSchema(
       {
@@ -605,7 +605,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('uses mapJsonSchema for vendors without native Standard JSON Schema', async () => {
+  it('uses mapJsonSchema for vendors without native Standard JSON Schema', async () => {
     const app = hyperin()
     const createUserBody = {
       '~standard': {
@@ -652,7 +652,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('isolates route registry and options per app', async () => {
+  it('isolates route registry and options per app', async () => {
     const appA = hyperin()
     const appB = hyperin()
 
@@ -703,7 +703,7 @@ describe('OpenAPI integration', () => {
     expect(responseB.body.paths['/a']).toBeUndefined()
   })
 
-  test('isolates mapJsonSchema during concurrent document generation', async () => {
+  it('isolates mapJsonSchema during concurrent document generation', async () => {
     const appA = hyperin()
     const appB = hyperin()
     const schema = {
@@ -768,7 +768,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('isolates named models per app', async () => {
+  it('isolates named models per app', async () => {
     const appA = hyperin()
     const appB = hyperin()
 
@@ -838,7 +838,7 @@ describe('OpenAPI integration', () => {
     expect(responseB.body.components).toBeUndefined()
   })
 
-  test('emits reusable schemas and references named models when components are enabled', async () => {
+  it('emits reusable schemas and references named models when components are enabled', async () => {
     const app = hyperin()
 
     app.use(
@@ -885,7 +885,7 @@ describe('OpenAPI integration', () => {
     )
   })
 
-  test('extracts inline operation schemas into components when components are enabled', async () => {
+  it('extracts inline operation schemas into components when components are enabled', async () => {
     const app = hyperin()
 
     app.post('/users', () => ({ ok: true }), {
@@ -935,7 +935,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('documents path parameters from route path when no params schema is provided', async () => {
+  it('documents path parameters from route path when no params schema is provided', async () => {
     const app = hyperin()
 
     app.get('/users/:id/posts/:postId', () => ({ ok: true }), {
@@ -975,7 +975,7 @@ describe('OpenAPI integration', () => {
     ])
   })
 
-  test('generates stable operation ids when omitted', async () => {
+  it('generates stable operation ids when omitted', async () => {
     const app = hyperin()
 
     app.get('/users/:id/posts', () => ({ ok: true }), {
@@ -1021,7 +1021,7 @@ describe('OpenAPI integration', () => {
     )
   })
 
-  test('emits top-level webhooks with operation defaults', async () => {
+  it('emits top-level webhooks with operation defaults', async () => {
     const app = hyperin()
 
     app.get('/users/:id', () => ({ ok: true }), {
@@ -1081,7 +1081,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('emits top-level tags from documentation options', async () => {
+  it('emits top-level tags from documentation options', async () => {
     const app = hyperin()
 
     app.get('/users', () => ({ ok: true }), {
@@ -1110,7 +1110,7 @@ describe('OpenAPI integration', () => {
     ])
   })
 
-  test('emits documented security schemes and operation security', async () => {
+  it('emits documented security schemes and operation security', async () => {
     const app = hyperin()
 
     app.get('/users', () => ({ ok: true }), {
@@ -1195,7 +1195,7 @@ describe('OpenAPI integration', () => {
     ])
   })
 
-  test('shares global security with operations unless overridden', async () => {
+  it('shares global security with operations unless overridden', async () => {
     const app = hyperin()
 
     app.get('/private', () => ({ ok: true }), {
@@ -1252,7 +1252,7 @@ describe('OpenAPI integration', () => {
     expect(response.body.paths['/public'].get.security).toEqual([])
   })
 
-  test('documents route headers and cookies as parameters', async () => {
+  it('documents route headers and cookies as parameters', async () => {
     const app = hyperin()
 
     app.get('/profile', () => ({ ok: true }), {
@@ -1322,7 +1322,7 @@ describe('OpenAPI integration', () => {
     )
   })
 
-  test('emits documented reusable components', async () => {
+  it('emits documented reusable components', async () => {
     const app = hyperin()
 
     app.get('/users/:id', () => ({ ok: true }), {
@@ -1456,7 +1456,7 @@ describe('OpenAPI integration', () => {
     ).toBe('Callback accepted')
   })
 
-  test('preserves media type examples and encoding metadata', async () => {
+  it('preserves media type examples and encoding metadata', async () => {
     const app = hyperin()
 
     app.post('/users', () => ({ ok: true }), {
@@ -1564,7 +1564,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('accepts response content shorthand strings', async () => {
+  it('accepts response content shorthand strings', async () => {
     const app = hyperin()
 
     app.get('/users', () => ({ ok: true }), {
@@ -1598,7 +1598,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('accepts requestBody content shorthand strings', async () => {
+  it('accepts requestBody content shorthand strings', async () => {
     const app = hyperin()
 
     app.post('/users', () => ({ ok: true }), {
@@ -1627,7 +1627,7 @@ describe('OpenAPI integration', () => {
     })
   })
 
-  test('normalizes any response status alias to default', async () => {
+  it('normalizes any response status alias to default', async () => {
     const app = hyperin()
 
     app.get('/users', () => ({ ok: true }), {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request from 'supertest'
 
 import hyperin from '#/instance'
@@ -6,7 +6,7 @@ import { openapi } from '#/openapi'
 import { scalar } from '#/scalar'
 
 describe('Scalar integration', () => {
-  test('exposes the scalar UI on a custom route', async () => {
+  it('exposes the scalar UI on a custom route', async () => {
     const app = hyperin()
 
     openapi(app, {
@@ -51,7 +51,7 @@ describe('Scalar integration', () => {
     )
   })
 
-  test('passes multiple sources without injecting a default url', async () => {
+  it('passes multiple sources without injecting a default url', async () => {
     const app = hyperin()
 
     scalar(app, {
@@ -86,7 +86,7 @@ describe('Scalar integration', () => {
     expect(response.text).toContain('"theme":"purple"')
   })
 
-  test('passes inline content to Scalar without fetching a spec url', async () => {
+  it('passes inline content to Scalar without fetching a spec url', async () => {
     const app = hyperin()
 
     scalar(app, {
@@ -115,7 +115,7 @@ describe('Scalar integration', () => {
     expect(response.text).not.toContain('fetch("/openapi.json")')
   })
 
-  test('normalizes configuration sources with default title and slug', async () => {
+  it('normalizes configuration sources with default title and slug', async () => {
     const app = hyperin()
 
     scalar(app, {
@@ -150,7 +150,7 @@ describe('Scalar integration', () => {
     expect(response.text).not.toContain('fetch("/openapi.json")')
   })
 
-  test('passes authentication configuration to Scalar', async () => {
+  it('passes authentication configuration to Scalar', async () => {
     const app = hyperin()
 
     scalar(app, {

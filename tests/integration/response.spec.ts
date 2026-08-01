@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 
 import { hyperin } from '#/instance'
@@ -8,7 +8,7 @@ type JsonResponse = {
 }
 
 describe('Response integration', () => {
-  test('response.json sends content-type and content-length', async () => {
+  it('response.json sends content-type and content-length', async () => {
     const app = hyperin()
     app.get('/json', ({ response }) => {
       response.status(201).json({ ok: true })
@@ -24,7 +24,7 @@ describe('Response integration', () => {
     expect(response.body as JsonResponse).toEqual({ ok: true })
   })
 
-  test('response.redirect defines location', async () => {
+  it('response.redirect defines location', async () => {
     const app = hyperin()
     app.get('/from', ({ response }) => {
       response.redirect('/to', 301)
@@ -39,7 +39,7 @@ describe('Response integration', () => {
     expect(response.headers.location).toBe('/to')
   })
 
-  test('response.cookie serializes options', async () => {
+  it('response.cookie serializes options', async () => {
     const app = hyperin()
     app.get('/cookie', ({ response }) => {
       response.cookie('token', 'abc 123', {
@@ -62,7 +62,7 @@ describe('Response integration', () => {
     expect(setCookie).toContain('SameSite=Strict')
   })
 
-  test('response.send with Buffer sends octet-stream', async () => {
+  it('response.send with Buffer sends octet-stream', async () => {
     const app = hyperin()
     app.get('/buffer', ({ response }) => {
       response.send(Buffer.from('abc'))
@@ -75,7 +75,7 @@ describe('Response integration', () => {
     expect((response.body as Buffer).toString('utf8')).toBe('abc')
   })
 
-  test('HEAD requests reuse GET routes without sending a body', async () => {
+  it('HEAD requests reuse GET routes without sending a body', async () => {
     const app = hyperin()
 
     app.get('/head-fallback', () => 'payload')
@@ -89,7 +89,7 @@ describe('Response integration', () => {
     expect(response.text).toBeUndefined()
   })
 
-  test('204 responses do not send a body', async () => {
+  it('204 responses do not send a body', async () => {
     const app = hyperin()
 
     app.get('/no-content', ({ response }) => {
@@ -102,7 +102,7 @@ describe('Response integration', () => {
     expect(response.text).toBe('')
   })
 
-  test('205 responses do not send a body', async () => {
+  it('205 responses do not send a body', async () => {
     const app = hyperin()
 
     app.get('/reset-content', ({ response }) => {
@@ -115,7 +115,7 @@ describe('Response integration', () => {
     expect(response.text).toBe('')
   })
 
-  test('304 responses do not send a body', async () => {
+  it('304 responses do not send a body', async () => {
     const app = hyperin()
 
     app.get('/not-modified', ({ response }) => {

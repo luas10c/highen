@@ -1,9 +1,9 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 
 import { RadixRouter, type Handler } from '#/router'
 
 describe('RadixRouter', () => {
-  test('matches exact route', () => {
+  it('matches exact route', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -17,7 +17,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({})
   })
 
-  test('extracts dynamic parameters', () => {
+  it('extracts dynamic parameters', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -28,7 +28,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ id: '42', postId: '99' })
   })
 
-  test('captures wildcard', () => {
+  it('captures wildcard', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -39,7 +39,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ '*': 'css/app.css' })
   })
 
-  test('uses fast path for static route with ALL method', () => {
+  it('uses fast path for static route with ALL method', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -53,7 +53,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({})
   })
 
-  test('falls back from HEAD to GET for static routes', () => {
+  it('falls back from HEAD to GET for static routes', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -66,7 +66,7 @@ describe('RadixRouter', () => {
     expect(match?.handlers).toEqual([handler])
   })
 
-  test('falls back from HEAD to GET for dynamic routes', () => {
+  it('falls back from HEAD to GET for dynamic routes', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -80,7 +80,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ id: '42' })
   })
 
-  test('prioritizes static route before falling back to dynamic path', () => {
+  it('prioritizes static route before falling back to dynamic path', () => {
     const router = new RadixRouter()
     const staticHandler: Handler = () => undefined
     const dynamicHandler: Handler = () => undefined
@@ -95,7 +95,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({})
   })
 
-  test('prioritizes param matches before wildcard fallbacks', () => {
+  it('prioritizes param matches before wildcard fallbacks', () => {
     const router = new RadixRouter()
     const paramHandler: Handler = () => undefined
     const wildcardHandler: Handler = () => undefined
@@ -111,7 +111,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ name: 'readme' })
   })
 
-  test('falls back to param route when exact branch has no terminal handler', () => {
+  it('falls back to param route when exact branch has no terminal handler', () => {
     const router = new RadixRouter()
     const pageHandler: Handler = () => undefined
     const aboutSectionHandler: Handler = () => undefined
@@ -127,7 +127,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ page: 'about' })
   })
 
-  test('falls back to param route when deeper exact branch has no handler', () => {
+  it('falls back to param route when deeper exact branch has no handler', () => {
     const router = new RadixRouter()
     const userHandler: Handler = () => undefined
     const settingsHandler: Handler = () => undefined
@@ -143,7 +143,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ id: 'me' })
   })
 
-  test('falls back to wildcard route when exact branch has no terminal handler', () => {
+  it('falls back to wildcard route when exact branch has no terminal handler', () => {
     const router = new RadixRouter()
     const wildcardHandler: Handler = () => undefined
     const exactChildHandler: Handler = () => undefined
@@ -159,7 +159,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ '*': 'public' })
   })
 
-  test('rejects conflicting param names for the same route shape', () => {
+  it('rejects conflicting param names for the same route shape', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -170,7 +170,7 @@ describe('RadixRouter', () => {
     )
   })
 
-  test('normalizes trailing slash for static routes', () => {
+  it('normalizes trailing slash for static routes', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -183,7 +183,7 @@ describe('RadixRouter', () => {
     expect(match?.handlers).toEqual([handler])
   })
 
-  test('normalizes trailing slash for dynamic routes', () => {
+  it('normalizes trailing slash for dynamic routes', () => {
     const router = new RadixRouter()
     const handler: Handler = () => undefined
 
@@ -197,7 +197,7 @@ describe('RadixRouter', () => {
     expect(match?.params).toEqual({ id: '42' })
   })
 
-  test('returns global middlewares even when no route matches', () => {
+  it('returns global middlewares even when no route matches', () => {
     const router = new RadixRouter()
     const middleware: Handler = () => undefined
 
@@ -211,7 +211,7 @@ describe('RadixRouter', () => {
     expect(match?.handlers).toEqual([])
   })
 
-  test('snapshots middlewares present when the route is registered', () => {
+  it('snapshots middlewares present when the route is registered', () => {
     const router = new RadixRouter()
     const firstMiddleware: Handler = () => undefined
     const secondMiddleware: Handler = () => undefined
@@ -233,7 +233,7 @@ describe('RadixRouter', () => {
     ])
   })
 
-  test('detects error middleware by signature', () => {
+  it('detects error middleware by signature', () => {
     const router = new RadixRouter()
     const errorMw = ({ error, next }: { error: Error, next: () => void }) => {
       void error
@@ -245,7 +245,7 @@ describe('RadixRouter', () => {
     expect(router.errorMiddlewares).toHaveLength(1)
   })
 
-  test('does not misclassify normal middleware that declares a local error variable', () => {
+  it('does not misclassify normal middleware that declares a local error variable', () => {
     const router = new RadixRouter()
     const middleware: Handler = ({ next }) => {
       const error = false

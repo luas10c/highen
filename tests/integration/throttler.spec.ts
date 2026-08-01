@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 
 import hyperin from '#/instance'
@@ -10,7 +10,7 @@ import {
 } from '#/middleware/throttler'
 
 describe('throttler middleware', () => {
-  test('blocks requests above the limit and sends default headers', async () => {
+  it('blocks requests above the limit and sends default headers', async () => {
     const app = hyperin()
 
     app.use(
@@ -41,7 +41,7 @@ describe('throttler middleware', () => {
     expect(third.headers['ratelimit-policy']).toBe('2;w=60')
   })
 
-  test('supports header-based key and legacy headers', async () => {
+  it('supports header-based key and legacy headers', async () => {
     const app = hyperin()
 
     app.use(
@@ -70,7 +70,7 @@ describe('throttler middleware', () => {
     expect(other.status).toBe(200)
   })
 
-  test('accepts a custom store', async () => {
+  it('accepts a custom store', async () => {
     const app = hyperin()
     const store: RateLimitStore = {
       consume: () => ({
@@ -95,7 +95,7 @@ describe('throttler middleware', () => {
     })
   })
 
-  test('supports token bucket algorithm', async () => {
+  it('supports token bucket algorithm', async () => {
     const app = hyperin()
 
     app.use(
@@ -119,7 +119,7 @@ describe('throttler middleware', () => {
     )
   })
 
-  test('bounds memory store key cardinality', async () => {
+  it('bounds memory store key cardinality', async () => {
     const store = new MemoryRateLimitStore({ maxKeys: 1 })
 
     const first = store.consume('first', {
@@ -143,7 +143,7 @@ describe('throttler middleware', () => {
     expect(firstAgain.allowed).toBe(true)
   })
 
-  test('supports skip predicate and disabling standard headers', async () => {
+  it('supports skip predicate and disabling standard headers', async () => {
     const app = hyperin()
 
     app.use(
@@ -169,7 +169,7 @@ describe('throttler middleware', () => {
     expect(second.status).toBe(429)
   })
 
-  test('uses custom statusCode in the response payload', async () => {
+  it('uses custom statusCode in the response payload', async () => {
     const app = hyperin()
 
     app.use(
@@ -192,7 +192,7 @@ describe('throttler middleware', () => {
     })
   })
 
-  test('supports custom handler and requestPropertyName', async () => {
+  it('supports custom handler and requestPropertyName', async () => {
     const app = hyperin()
 
     app.use(
@@ -222,7 +222,7 @@ describe('throttler middleware', () => {
     expect(second.text).toBe('blocked:1')
   })
 
-  test('supports skipSuccessfulRequests with the memory store', async () => {
+  it('supports skipSuccessfulRequests with the memory store', async () => {
     const app = hyperin()
 
     app.use(

@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 
 import { hyperin } from '#/instance'
@@ -11,7 +11,7 @@ type RequestPayload = {
 }
 
 describe('Request integration', () => {
-  test('exposes params, query, path and get()', async () => {
+  it('exposes params, query, path and get()', async () => {
     const app = hyperin()
 
     app.get('/users/:id', ({ request }) => ({
@@ -34,7 +34,7 @@ describe('Request integration', () => {
     })
   })
 
-  test('ignores unsafe query keys', async () => {
+  it('ignores unsafe query keys', async () => {
     const app = hyperin()
 
     app.get('/users', ({ request }) => request.query)
@@ -48,7 +48,7 @@ describe('Request integration', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  test('preserves repeated query keys as arrays', async () => {
+  it('preserves repeated query keys as arrays', async () => {
     const app = hyperin()
 
     app.get('/search', ({ request }) => request.query)
@@ -61,7 +61,7 @@ describe('Request integration', () => {
     expect(response.body).toEqual({ tag: ['a', 'b', 'c'] })
   })
 
-  test('restores original path for error middleware after scoped middleware throws', async () => {
+  it('restores original path for error middleware after scoped middleware throws', async () => {
     const app = hyperin()
 
     app.use('/welcome', () => {

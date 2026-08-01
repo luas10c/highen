@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request from 'supertest'
 
 import type { Stream } from 'node:stream'
@@ -29,7 +29,7 @@ function bufferParser(
 }
 
 describe('compress middleware', () => {
-  test('compresses textual responses with gzip', async () => {
+  it('compresses textual responses with gzip', async () => {
     const app = hyperin()
 
     app.use(compress({ encodings: ['gzip'], threshold: 32 }))
@@ -47,7 +47,7 @@ describe('compress middleware', () => {
     expect(response.body.toString('utf8')).toBe('a'.repeat(256))
   })
 
-  test('prefers brotli when available', async () => {
+  it('prefers brotli when available', async () => {
     const app = hyperin()
 
     app.use(compress({ threshold: 32 }))
@@ -66,7 +66,7 @@ describe('compress middleware', () => {
     })
   })
 
-  test('does not compress payloads below the threshold', async () => {
+  it('does not compress payloads below the threshold', async () => {
     const app = hyperin()
 
     app.use(compress({ threshold: 2048 }))
@@ -81,7 +81,7 @@ describe('compress middleware', () => {
     expect(response.text).toBe('small payload')
   })
 
-  test('compresses chunked streaming responses', async () => {
+  it('compresses chunked streaming responses', async () => {
     const app = hyperin()
     const payload = 'stream-'.repeat(256)
 
@@ -107,7 +107,7 @@ describe('compress middleware', () => {
     expect(response.body.toString('utf8')).toBe(payload.repeat(4))
   })
 
-  test('passes through large non-compressible streams after buffer limit', async () => {
+  it('passes through large non-compressible streams after buffer limit', async () => {
     const app = hyperin()
     const payload = Buffer.alloc(256, 1)
 
@@ -137,7 +137,7 @@ describe('compress middleware', () => {
     )
   })
 
-  test('supports response.write callback overload while compressing', async () => {
+  it('supports response.write callback overload while compressing', async () => {
     const app = hyperin()
 
     app.use(compress({ encodings: ['gzip'], threshold: 1 }))

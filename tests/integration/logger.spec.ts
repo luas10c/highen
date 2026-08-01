@@ -1,9 +1,9 @@
-import { describe, expect, jest, test } from '@jest/globals'
+import { describe, expect, jest, it } from '@jest/globals'
 
 import { createLogger, type LoggerEvent, type LoggerTransport } from '#/logger'
 
 describe('logger', () => {
-  test('emits application logs through configured transports', () => {
+  it('emits application logs through configured transports', () => {
     const events: LoggerEvent[] = []
     const logger = createLogger({
       kind: 'audit',
@@ -50,7 +50,7 @@ describe('logger', () => {
     ])
   })
 
-  test('does not emit application logs when disabled', () => {
+  it('does not emit application logs when disabled', () => {
     const transport = jest.fn<LoggerTransport>()
     const logger = createLogger({
       enabled: false,
@@ -66,7 +66,7 @@ describe('logger', () => {
     expect(transport).not.toHaveBeenCalled()
   })
 
-  test('uses stdout transport by default when no transports are provided', () => {
+  it('uses stdout transport by default when no transports are provided', () => {
     const writeSpy = jest.spyOn(process.stdout, 'write').mockReturnValue(true)
     try {
       const logger = createLogger({ kind: 'audit', level: 'info' })

@@ -1,11 +1,11 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 
 import hyperin from '#/instance'
 import { security } from '#/middleware/security'
 
 describe('security middleware', () => {
-  test('applies defensive headers by default', async () => {
+  it('applies defensive headers by default', async () => {
     const app = hyperin()
 
     app.use(security())
@@ -27,7 +27,7 @@ describe('security middleware', () => {
     expect(response.headers['strict-transport-security']).toBeUndefined()
   })
 
-  test('envia HSTS quando a requisição chega por https', async () => {
+  it('sends HSTS when the request arrives over https', async () => {
     const app = hyperin()
 
     app.use(security())
@@ -41,7 +41,7 @@ describe('security middleware', () => {
     expect(response.headers['strict-transport-security']).toBeUndefined()
   })
 
-  test('envia HSTS quando trust proxy está habilitado e o proxy informa https', async () => {
+  it('sends HSTS when trust proxy is enabled and the proxy reports https', async () => {
     const app = hyperin()
 
     app.enable('trust proxy')
@@ -58,7 +58,7 @@ describe('security middleware', () => {
     )
   })
 
-  test('envia HSTS quando o proxy remoto está na allowlist', async () => {
+  it('sends HSTS when the remote proxy is in the allowlist', async () => {
     const app = hyperin()
 
     app.set('trust proxy', ['127.0.0.1', '::1'])

@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import { mkdtemp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -13,7 +13,7 @@ type StaticErrorResponse = {
 }
 
 describe('serveStatic middleware', () => {
-  test('serves file with content-type and cache-control', async () => {
+  it('serves file with content-type and cache-control', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'oi')
 
@@ -28,7 +28,7 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBe('oi')
   })
 
-  test('serves index.html in directory', async () => {
+  it('serves index.html in directory', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await mkdir(join(dir, 'docs'))
     await writeFile(join(dir, 'docs', 'index.html'), '<h1>docs</h1>')
@@ -42,7 +42,7 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBe('<h1>docs</h1>')
   })
 
-  test('dotfiles ignore returns 404', async () => {
+  it('dotfiles ignore returns 404', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, '.env'), 'secret=true')
 
@@ -58,7 +58,7 @@ describe('serveStatic middleware', () => {
     })
   })
 
-  test('responds 304 when If-None-Match matches the ETag', async () => {
+  it('responds 304 when If-None-Match matches the ETag', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'cache')
 
@@ -77,7 +77,7 @@ describe('serveStatic middleware', () => {
     expect(second.headers.etag).toBe(etag)
   })
 
-  test('handles HEAD without sending the file body', async () => {
+  it('handles HEAD without sending the file body', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'oi')
 
@@ -91,7 +91,7 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBeUndefined()
   })
 
-  test('supports byte range requests', async () => {
+  it('supports byte range requests', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'hello world')
 
@@ -109,7 +109,7 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBe('hello')
   })
 
-  test('returns 416 for invalid byte ranges', async () => {
+  it('returns 416 for invalid byte ranges', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'hello world')
 
@@ -124,7 +124,7 @@ describe('serveStatic middleware', () => {
     expect(response.headers['content-range']).toBe('bytes */11')
   })
 
-  test('falls through for non-GET and non-HEAD methods', async () => {
+  it('falls through for non-GET and non-HEAD methods', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'oi')
 
@@ -138,7 +138,7 @@ describe('serveStatic middleware', () => {
     expect(response.body).toEqual({ ok: true })
   })
 
-  test('returns 400 for malformed encoded path', async () => {
+  it('returns 400 for malformed encoded path', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'hello.txt'), 'oi')
 
@@ -154,7 +154,7 @@ describe('serveStatic middleware', () => {
     })
   })
 
-  test('serves file from root-mounted static middleware when file exists', async () => {
+  it('serves file from root-mounted static middleware when file exists', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     await writeFile(join(dir, 'avatar.txt'), 'file-content')
 
@@ -169,7 +169,7 @@ describe('serveStatic middleware', () => {
     expect(response.text).toBe('file-content')
   })
 
-  test('calls next for root-mounted static middleware when file does not exist', async () => {
+  it('calls next for root-mounted static middleware when file does not exist', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
 
     const app = hyperin()
@@ -186,7 +186,7 @@ describe('serveStatic middleware', () => {
     expect(loginResponse.body).toEqual({ route: 'login' })
   })
 
-  test('blocks symlinks that escape the static root', async () => {
+  it('blocks symlinks that escape the static root', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     const externalDir = await mkdtemp(
       join(tmpdir(), 'hyperin-static-external-')
@@ -208,7 +208,7 @@ describe('serveStatic middleware', () => {
     })
   })
 
-  test('blocks directory index symlinks that escape the static root', async () => {
+  it('blocks directory index symlinks that escape the static root', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
     const externalDir = await mkdtemp(
       join(tmpdir(), 'hyperin-static-external-')

@@ -1,4 +1,4 @@
-import { describe, expect, test } from '@jest/globals'
+import { describe, expect, it } from '@jest/globals'
 import request, { type Response } from 'supertest'
 import { createGzip } from 'node:zlib'
 import { Readable } from 'node:stream'
@@ -49,7 +49,7 @@ function createJsonPayload(totalBytes: number): {
 }
 
 describe('body parsers', () => {
-  test('json parses valid body', async () => {
+  it('json parses valid body', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body as JsonObject)
@@ -63,7 +63,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ hello: 'world' })
   })
 
-  test('json parses benchmark large payload with default limit', async () => {
+  it('json parses benchmark large payload with default limit', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => ({
@@ -80,7 +80,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ size: payload.length })
   })
 
-  test('json parses benchmark xlarge payload when limit allows it', async () => {
+  it('json parses benchmark xlarge payload when limit allows it', async () => {
     const app = hyperin()
     app.use(json({ limit: '1mb' }))
     app.post('/json', ({ request }) => ({
@@ -97,7 +97,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ size: payload.length })
   })
 
-  test('json rejects benchmark xlarge payload with default limit', async () => {
+  it('json rejects benchmark xlarge payload with default limit', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body)
@@ -114,7 +114,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json rejects payloads larger than 100kb by default', async () => {
+  it('json rejects payloads larger than 100kb by default', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body)
@@ -131,7 +131,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json parses xlarge payloads when configured with a larger limit', async () => {
+  it('json parses xlarge payloads when configured with a larger limit', async () => {
     const app = hyperin()
     app.use(json({ limit: '2mb' }))
     app.post('/json', ({ request }) => ({
@@ -148,7 +148,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ size: payload.length })
   })
 
-  test('json still rejects payloads above the configured limit', async () => {
+  it('json still rejects payloads above the configured limit', async () => {
     const app = hyperin()
     app.use(json({ limit: '100kb' }))
     app.post('/json', ({ request }) => request.body)
@@ -165,7 +165,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json strict rejects primitive', async () => {
+  it('json strict rejects primitive', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body)
@@ -182,7 +182,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json strict=false accepts primitive payloads', async () => {
+  it('json strict=false accepts primitive payloads', async () => {
     const app = hyperin()
     app.use(json({ strict: false }))
     app.post('/json', ({ request }) => ({ value: request.body }))
@@ -196,7 +196,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ value: 'abc' })
   })
 
-  test('json strips prototype pollution keys recursively', async () => {
+  it('json strips prototype pollution keys recursively', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body as JsonObject)
@@ -213,7 +213,7 @@ describe('body parsers', () => {
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined()
   })
 
-  test('json verify can block request', async () => {
+  it('json verify can block request', async () => {
     const app = hyperin()
 
     app.use(
@@ -242,7 +242,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json accepts gzip when inflate=true', async () => {
+  it('json accepts gzip when inflate=true', async () => {
     const app = hyperin()
     app.use(json())
     app.post('/json', ({ request }) => request.body)
@@ -258,7 +258,7 @@ describe('body parsers', () => {
     expect(response.body).toEqual({ ok: true })
   })
 
-  test('json rejects compressed payload when inflate=false', async () => {
+  it('json rejects compressed payload when inflate=false', async () => {
     const app = hyperin()
     app.use(json({ inflate: false }))
     app.post('/json', ({ request }) => request.body)
@@ -277,7 +277,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('json rejects gzip payloads that inflate beyond the configured limit', async () => {
+  it('json rejects gzip payloads that inflate beyond the configured limit', async () => {
     const app = hyperin()
     app.use(json({ limit: '8kb' }))
     app.post('/json', ({ request }) => request.body)
@@ -296,7 +296,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('urlencoded parses repeated pairs', async () => {
+  it('urlencoded parses repeated pairs', async () => {
     const app = hyperin()
     app.use(urlencoded())
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -313,7 +313,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('urlencoded extended supports objects and arrays', async () => {
+  it('urlencoded extended supports objects and arrays', async () => {
     const app = hyperin()
     app.use(urlencoded({ extended: true }))
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -330,7 +330,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('urlencoded ignores prototype pollution keys', async () => {
+  it('urlencoded ignores prototype pollution keys', async () => {
     const app = hyperin()
     app.use(urlencoded({ extended: true }))
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -347,7 +347,7 @@ describe('body parsers', () => {
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined()
   })
 
-  test('urlencoded respects parameterLimit', async () => {
+  it('urlencoded respects parameterLimit', async () => {
     const app = hyperin()
     app.use(urlencoded({ parameterLimit: 1 }))
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -364,7 +364,7 @@ describe('body parsers', () => {
     })
   })
 
-  test('urlencoded ignores unsafe keys in simple mode', async () => {
+  it('urlencoded ignores unsafe keys in simple mode', async () => {
     const app = hyperin()
     app.use(urlencoded())
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -379,7 +379,7 @@ describe('body parsers', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  test('urlencoded ignores unsafe keys in extended mode', async () => {
+  it('urlencoded ignores unsafe keys in extended mode', async () => {
     const app = hyperin()
     app.use(urlencoded({ extended: true }))
     app.post('/form', ({ request }) => request.body as JsonObject)
@@ -394,7 +394,7 @@ describe('body parsers', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
   })
 
-  test('urlencoded extended enforces configured depth limit', async () => {
+  it('urlencoded extended enforces configured depth limit', async () => {
     const app = hyperin()
     app.use(urlencoded({ extended: true, depth: 1 }))
     app.post('/form', ({ request }) => request.body as JsonObject)
