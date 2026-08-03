@@ -123,6 +123,8 @@ interface RouteChain {
   put(...handlers: Handler[]): RouteChain
   patch(...handlers: Handler[]): RouteChain
   delete(...handlers: Handler[]): RouteChain
+  head(...handlers: Handler[]): RouteChain
+  options(...handlers: Handler[]): RouteChain
 }
 
 type RouteObserver = (
@@ -773,6 +775,7 @@ class Hyperin {
   #xPoweredByEnabled = false
   #trustProxyEnabled: TrustProxySetting = false
   #trustProxyResolver: CompiledTrustProxy = createTrustProxyResolver(false)
+  #busySockets = new WeakMap<Socket, boolean>()
 
   constructor(opts: RouterOptions = {}) {
     this.#prefix = opts.prefix || ''
@@ -924,6 +927,14 @@ class Hyperin {
       },
       delete: (...handlers: Handler[]) => {
         this.#addRoute('DELETE', path, handlers)
+        return chain
+      },
+      head: (...handlers: Handler[]) => {
+        this.#addRoute('HEAD', path, handlers)
+        return chain
+      },
+      options: (...handlers: Handler[]) => {
+        this.#addRoute('OPTIONS', path, handlers)
         return chain
       }
     }
@@ -1213,10 +1224,10 @@ class Hyperin {
 
     // Track in-flight count so shutdown() knows when it's safe to exit.
     this.#activeRequests++
-    const socket = rawRequest.socket as Socket & { _busy?: boolean }
-    socket._busy = true
+    const socket = rawRequest.socket as Socket
+    this.#busySockets.set(socket, true)
     const finalizeRequest = () => {
-      socket._busy = false
+      this.#busySockets.set(socket, false)
 
       this.#activeRequests--
       if (this.#shuttingDown && this.#activeRequests <= this.#drainTarget) {
@@ -1225,10 +1236,10 @@ class Hyperin {
     }
     rawResponse.once('close', finalizeRequest)
 
-    const request = useCustomHttpClasses
+    const request = rawRequest instanceof Request
       ? (rawRequest as Request)
       : attachRequestMethods(rawRequest)
-    const response = useCustomHttpClasses
+    const response = rawResponse instanceof Response
       ? (rawResponse as Response)
       : attachResponseMethods(rawResponse)
 
@@ -1425,6 +1436,12 @@ class Hyperin {
   // ──────────────────────────────────────────────
 
   listen(port: number, hostname?: string, callback?: () => void): Server {
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+      throw new RangeError(
+        `Invalid port: ${port}. Must be an integer between 0 and 65535.`
+      )
+    }
+
     const server = this.#bindServer(createHyperinServer())
 
     const cb = callback || (() => {})
@@ -1477,8 +1494,7 @@ class Hyperin {
       connectionCloser.closeIdleConnections()
     } else {
       for (const socket of this.#openSockets) {
-        const s = socket as Socket & { _busy?: boolean }
-        if (!s._busy) {
+        if (!this.#busySockets.get(socket)) {
           socket.destroy()
           this.#openSockets.delete(socket)
         }
@@ -1491,11 +1507,12 @@ class Hyperin {
 
       await Promise.race([
         new Promise<void>((resolve) => {
+          this.#drainResolve = resolve
           if (this.#activeRequests <= this.#drainTarget) {
+            this.#drainResolve = null
             resolve()
             return
           }
-          this.#drainResolve = resolve
         }),
         new Promise<void>((resolve) => {
           timeoutTimer = setTimeout(() => {
@@ -1510,6 +1527,8 @@ class Hyperin {
       if (timeoutTimer) {
         clearTimeout(timeoutTimer)
       }
+
+      this.#drainResolve = null
     }
 
     // Step 4 — run the appropriate callback
@@ -1629,7 +1648,10 @@ class Hyperin {
     for (const signal of signals) {
       const handler = () => {
         this.gracefulExit(this.#gracefulOptions.exitCode ?? 0).catch(
-          () => undefined
+          (err) => {
+            console.error('[graceful] shutdown failed:', err)
+            this.#destroyOpenSockets()
+          }
         )
       }
       process.once(signal, handler)
@@ -1644,12 +1666,27 @@ class Hyperin {
     request: IncomingMessage,
     response: ServerResponse
   ) => Promise<void> {
-    return async (request: IncomingMessage, response: ServerResponse) =>
-      await this.#dispatch(request, response)
+    return async (request: IncomingMessage, response: ServerResponse) => {
+      await this.#dispatch(request, response).catch((err) => {
+        console.error('[handler] uncaught dispatch error:', err)
+
+        if (!response.headersSent && !response.writableEnded) {
+          response.statusCode = 500
+          response.setHeader(
+            'Content-Type',
+            'application/json; charset=utf-8'
+          )
+          response.end(
+            JSON.stringify({
+              statusCode: 500,
+              message: 'Internal Server Error'
+            })
+          )
+        }
+      })
+    }
   }
 }
-
-export type Instance = Application
 
 type RouteMethodName
   = | 'get'
@@ -1750,6 +1787,12 @@ export function hyperin(): Application {
       hostname?: string | (() => void),
       callback?: () => void
     ) => {
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new RangeError(
+          `Invalid port: ${port}. Must be an integer between 0 and 65535.`
+        )
+      }
+
       const cb = typeof hostname === 'function' ? hostname : callback
       const host = typeof hostname === 'string' ? hostname : undefined
       if (host) {

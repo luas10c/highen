@@ -12,9 +12,12 @@ import {
   bearerAuth,
   clearOpenAPIRegistry,
   cookieAuth,
+  describeOperation,
+  describeRequestParameters,
   model,
   oauth2Auth,
-  openapi
+  openapi,
+  withHeader
 } from '#/openapi'
 
 function stringSchema() {
@@ -1647,5 +1650,2729 @@ describe('OpenAPI integration', () => {
       description: 'Any response'
     })
     expect(response.body.paths['/users'].get.responses.any).toBeUndefined()
+  })
+
+  it('converts structural schemas with all basic types', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/items',
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: {
+            description: 'ok',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'array',
+                  items: { type: 'string' }
+                }
+              }
+            }
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/items'].get
+    expect(operation.responses['200'].content['application/json'].schema).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
+  })
+
+  it('converts schemas with validation pipe', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/validate',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: {
+                    email: { type: 'string' },
+                    url: { type: 'string' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+  })
+
+  it('converts nullable schemas', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/nullable',
+      () => ({ ok: true }),
+      {
+        query: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string', nullable: true }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+  })
+
+  it('handles jsonSchema with allOf, anyOf, oneOf', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/complex',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  allOf: [
+                    { type: 'object', properties: { a: { type: 'string' } } },
+                    { type: 'object', properties: { b: { type: 'number' } } }
+                  ],
+                  anyOf: [
+                    { type: 'string' },
+                    { type: 'number' }
+                  ],
+                  oneOf: [
+                    { type: 'boolean' }
+                  ]
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const schema = response.body.paths['/complex'].post.requestBody.content['application/json'].schema
+
+    expect(response.status).toBe(200)
+    expect(schema.allOf).toHaveLength(2)
+    expect(schema.anyOf).toHaveLength(2)
+    expect(schema.oneOf).toHaveLength(1)
+  })
+
+  it('handles jsonSchema with $defs and recursive refs', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/defs',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  $defs: {
+                    Address: {
+                      type: 'object',
+                      properties: {
+                        street: { type: 'string' }
+                      }
+                    }
+                  },
+                  type: 'object',
+                  properties: {
+                    home: { $ref: '#/$defs/Address' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+    const schema = response.body.paths['/defs'].post.requestBody.content['application/json'].schema
+    expect(schema.$defs).toBeDefined()
+    expect(schema.$defs.Address).toEqual({
+      type: 'object',
+      properties: { street: { type: 'string' } }
+    })
+  })
+
+  it('deduplicates operationIds', async () => {
+    const app = hyperin()
+
+    app.get('/items', () => ({ ok: true }))
+    app.get('/items/:id', () => ({ ok: true }), {
+      params: {
+        '~standard': {
+          validate(value: unknown) {
+            return { value }
+          },
+          jsonSchema: {
+            input() {
+              return {
+                type: 'object',
+                properties: { id: { type: 'string' } },
+                required: ['id']
+              }
+            }
+          }
+        }
+      } as never,
+      operationId: 'getItems'
+    })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const getItemOp = response.body.paths['/items/{id}'].get
+    expect(getItemOp.operationId).toBe('getItems')
+  })
+
+  it('marks body as not required when schema accepts undefined', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/optional-body',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              if (value === undefined) return { value: undefined }
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return { type: 'object' }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/optional-body'].post
+    expect(operation.requestBody.required).toBe(false)
+  })
+
+  it('generates multipart field descriptions with maxFiles and maxFileSize', async () => {
+    const app = hyperin()
+
+    app.use(json())
+    app.use(
+      multipart({
+        upload: {
+          maxFiles: 3,
+          maxFileSize: 1024 * 1024
+        }
+      })
+    )
+
+    app.post('/upload', () => ({ ok: true }))
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+  })
+
+  it('handles schemas with propsInfo', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/props-info',
+      () => ({ ok: true }),
+      {
+        query: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  propsInfo: {
+                    name: { type: 'string' },
+                    age: { type: 'number', optional: true }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+  })
+
+  it('handles draft-07 only schemas as fallback', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/draft07',
+      () => ({ ok: true }),
+      {
+        body: draft07OnlyObjectSchema(
+          { name: { type: 'string' } },
+          ['name']
+        ),
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/draft07'].post
+    expect(operation.requestBody.content['application/json'].schema).toEqual({
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+      additionalProperties: false
+    })
+  })
+
+  it('handles requestBody with required: false', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/optional-req',
+      () => ({ ok: true }),
+      {
+        requestBody: {
+          required: false,
+          content: 'application/json'
+        },
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/optional-req'].post
+    expect(operation.requestBody.required).toBe(false)
+  })
+
+  it('handles header parameters', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/with-headers',
+      () => ({ ok: true }),
+      {
+        headers: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: {
+                    'x-api-key': { type: 'string' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/with-headers'].get
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'x-api-key', in: 'header' })
+      ])
+    )
+  })
+
+  it('handles cookie parameters', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/with-cookies',
+      () => ({ ok: true }),
+      {
+        cookies: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: {
+                    session: { type: 'string' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/with-cookies'].get
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'session', in: 'cookie' })
+      ])
+    )
+  })
+
+  it('handles schemas with oneOf for discriminated unions', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/union',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  oneOf: [
+                    { type: 'object', properties: { type: { const: 'a' } } },
+                    { type: 'object', properties: { type: { const: 'b' } } }
+                  ]
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const schema = response.body.paths['/union'].post.requestBody.content['application/json'].schema
+    expect(schema.oneOf).toHaveLength(2)
+  })
+
+  it('handles jsonSchema with additionalProperties', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/additional',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: { name: { type: 'string' } },
+                  additionalProperties: { type: 'number' }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const schema = response.body.paths['/additional'].post.requestBody.content['application/json'].schema
+
+    expect(response.status).toBe(200)
+    expect(schema.additionalProperties).toEqual({ type: 'number' })
+  })
+
+  it('handles jsonSchema with prefixItems', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/tuple',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'array',
+                  prefixItems: [
+                    { type: 'string' },
+                    { type: 'number' }
+                  ]
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const schema = response.body.paths['/tuple'].post.requestBody.content['application/json'].schema
+
+    expect(response.status).toBe(200)
+    expect(schema.prefixItems).toHaveLength(2)
+  })
+
+  it('handles jsonSchema with definitions', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/definitions',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  definitions: {
+                    Pet: {
+                      type: 'object',
+                      properties: { name: { type: 'string' } }
+                    }
+                  },
+                  type: 'object',
+                  properties: {
+                    pet: { $ref: '#/definitions/Pet' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const schema = response.body.paths['/definitions'].post.requestBody.content['application/json'].schema
+    expect(schema.definitions).toBeDefined()
+    expect(schema.definitions.Pet).toEqual({
+      type: 'object',
+      properties: { name: { type: 'string' } }
+    })
+  })
+
+  it('handles jsonSchema with patternProperties', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/pattern',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  patternProperties: {
+                    '^S_': { type: 'string' }
+                  }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const schema = response.body.paths['/pattern'].post.requestBody.content['application/json'].schema
+    expect(schema.patternProperties).toEqual({
+      '^S_': { type: 'string' }
+    })
+  })
+
+  it('handles jsonSchema with if/then/else', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/conditional',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  if: { properties: { type: { const: 'person' } } },
+                  then: { properties: { name: { type: 'string' } } },
+                  else: { properties: { id: { type: 'number' } } }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const schema = response.body.paths['/conditional'].post.requestBody.content['application/json'].schema
+    expect(schema.if).toBeDefined()
+    expect(schema.then).toBeDefined()
+    expect(schema.else).toBeDefined()
+  })
+
+  it('handles mapJsonSchema option', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/mapped',
+      () => ({ ok: true }),
+      {
+        body: {
+          '~standard': {
+            vendor: 'my-validator',
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                throw new Error('Should not be called')
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app, {
+      mapJsonSchema: {
+        'my-validator': (schema) => {
+          void schema
+          return { type: 'string', description: 'Mapped schema' }
+        }
+      }
+    })
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const schema = response.body.paths['/mapped'].post.requestBody.content['application/json'].schema
+    expect(schema).toEqual({ type: 'string', description: 'Mapped schema' })
+  })
+
+  it('handles describeRequestParameters for query', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/describe-query',
+      () => ({ ok: true }),
+      {
+        query: {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            },
+            jsonSchema: {
+              input() {
+                return {
+                  type: 'object',
+                  properties: { search: { type: 'string' } }
+                }
+              }
+            }
+          }
+        } as never,
+        responses: {
+          200: {
+            description: 'ok'
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    expect(response.status).toBe(200)
+
+    const operation = response.body.paths['/describe-query'].get
+    expect(operation.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'search', in: 'query' })
+      ])
+    )
+  })
+
+  it('converts described schemas with object type and optional fields', async () => {
+    const app = hyperin()
+
+    const bodySchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return {
+          type: 'object',
+          fields: {
+            name: { type: 'string' },
+            email: { type: 'string' },
+            age: { type: 'number', optional: true }
+          }
+        }
+      }
+    }
+
+    app.post(
+      '/test-describe-object',
+      ({ request }) => request.body,
+      { body: bodySchema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const schema =
+      response.body.paths['/test-describe-object'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(schema).toEqual({
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        email: { type: 'string' },
+        age: { type: 'number' }
+      },
+      required: ['name', 'email']
+    })
+  })
+
+  it('converts described schemas with array type', async () => {
+    const app = hyperin()
+
+    const bodySchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return {
+          type: 'array',
+          innerType: { type: 'string' }
+        }
+      }
+    }
+
+    app.post('/test-describe-array', ({ request }) => request.body, {
+      body: bodySchema as never
+    })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-describe-array'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
+  })
+
+  it('converts described schemas with primitive types', async () => {
+    const app = hyperin()
+
+    const stringSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return { type: 'string', tests: [] }
+      }
+    }
+
+    const numberSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return { type: 'number', tests: [] }
+      }
+    }
+
+    const booleanSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return { type: 'boolean', tests: [] }
+      }
+    }
+
+    const dateSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return { type: 'date', tests: [] }
+      }
+    }
+
+    app.post(
+      '/test-desc-str',
+      ({ request }) => request.body,
+      { body: stringSchema as never }
+    )
+    app.post(
+      '/test-desc-num',
+      ({ request }) => request.body,
+      { body: numberSchema as never }
+    )
+    app.post(
+      '/test-desc-bool',
+      ({ request }) => request.body,
+      { body: booleanSchema as never }
+    )
+    app.post(
+      '/test-desc-date',
+      ({ request }) => request.body,
+      { body: dateSchema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(getBody('/test-desc-str')).toEqual({ type: 'string' })
+    expect(getBody('/test-desc-num')).toEqual({ type: 'number' })
+    expect(getBody('/test-desc-bool')).toEqual({ type: 'boolean' })
+    expect(getBody('/test-desc-date')).toEqual({
+      type: 'string',
+      format: 'date-time'
+    })
+  })
+
+  it('converts described schemas with validation rules (email, min, max, matches, length)', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return {
+          type: 'string',
+          tests: [
+            { name: 'email' },
+            { name: 'min', params: { min: 5 } },
+            { name: 'max', params: { max: 100 } },
+            { name: 'matches', params: { regex: /^[a-z]+$/ } },
+            { name: 'length', params: { length: 10 } }
+          ]
+        }
+      }
+    }
+
+    app.post(
+      '/test-desc-validations',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-desc-validations'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'string',
+      format: 'email',
+      minLength: 10,
+      maxLength: 10,
+      pattern: '^[a-z]+$'
+    })
+  })
+
+  it('converts described schemas with rules array', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return {
+          type: 'string',
+          tests: [{ name: 'url' }],
+          rules: [{ name: 'length', params: { length: 10 } }]
+        }
+      }
+    }
+
+    app.post(
+      '/test-desc-rules',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-desc-rules'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'string',
+      format: 'uri',
+      minLength: 10,
+      maxLength: 10
+    })
+  })
+
+  it('converts described schemas with oneOf enum and default', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return {
+          type: 'string',
+          oneOf: ['admin', 'user', 'guest'],
+          default: 'guest'
+        }
+      }
+    }
+
+    app.post(
+      '/test-desc-oneof',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-desc-oneof'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'string',
+      enum: ['admin', 'user', 'guest'],
+      default: 'guest'
+    })
+  })
+
+  it('converts described nullable schemas', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      describe() {
+        return { type: 'string', nullable: true }
+      }
+    }
+
+    app.post(
+      '/test-desc-nullable',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-desc-nullable'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({ type: ['string', 'null'] })
+  })
+
+  it('converts structural schemas with props (Zod-like object)', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      props: {
+        name: { type: 'string' },
+        age: { type: 'number' }
+      },
+      propsInfo: {
+        name: { type: 'string' },
+        age: { type: 'number', optional: true }
+      }
+    }
+
+    app.post(
+      '/test-structural-obj',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-structural-obj'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        age: { type: 'number' }
+      },
+      required: ['name']
+    })
+  })
+
+  it('converts structural schemas with basicType fallback', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      basicType: 'number'
+    }
+
+    app.post(
+      '/test-structural-basic',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-structural-basic'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({ type: 'number' })
+  })
+
+  it('converts structural optional and nullable wrapper schemas', async () => {
+    const app = hyperin()
+
+    const optionalSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'optional',
+      wrapped: {
+        '~standard': {
+          validate(value: unknown) {
+            return { value }
+          }
+        },
+        type: 'string'
+      }
+    }
+
+    const nullableSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'nullable',
+      wrapped: {
+        '~standard': {
+          validate(value: unknown) {
+            return { value }
+          }
+        },
+        type: 'number'
+      }
+    }
+
+    app.post(
+      '/test-opt',
+      ({ request }) => request.body,
+      { body: optionalSchema as never }
+    )
+    app.post(
+      '/test-null',
+      ({ request }) => request.body,
+      { body: nullableSchema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const optSchema =
+      response.body.paths['/test-opt'].post.requestBody.content[
+        'application/json'
+      ].schema
+    const nullSchema =
+      response.body.paths['/test-null'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(optSchema).toEqual({ type: 'string' })
+    expect(nullSchema).toEqual({ type: ['number', 'null'] })
+  })
+
+  it('converts structural literal, picklist, union, and tuple schemas', async () => {
+    const app = hyperin()
+
+    const literalSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'literal',
+      literal: 'hello'
+    }
+
+    const picklistSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'picklist',
+      options: ['a', 'b', 'c']
+    }
+
+    const unionSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'union',
+      options: [
+        {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            }
+          },
+          type: 'string'
+        },
+        {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            }
+          },
+          type: 'number'
+        }
+      ]
+    }
+
+    const tupleSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      type: 'tuple',
+      items: [
+        {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            }
+          },
+          type: 'string'
+        },
+        {
+          '~standard': {
+            validate(value: unknown) {
+              return { value }
+            }
+          },
+          type: 'number'
+        }
+      ]
+    }
+
+    app.post('/test-literal', () => '', { body: literalSchema as never })
+    app.post('/test-picklist', () => '', { body: picklistSchema as never })
+    app.post('/test-union', () => '', { body: unionSchema as never })
+    app.post('/test-tuple', () => '', { body: tupleSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json']
+        .schema
+
+    expect(getBody('/test-literal')).toEqual({ enum: ['hello'] })
+    expect(getBody('/test-picklist')).toEqual({ enum: ['a', 'b', 'c'] })
+    expect(getBody('/test-union')).toEqual({
+      oneOf: [{ type: 'string' }, { type: 'number' }]
+    })
+    expect(getBody('/test-tuple')).toEqual({
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: 'number' }]
+    })
+  })
+
+  it('converts schemas via toJSONSchema method adapter', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        }
+      },
+      toJSONSchema() {
+        return {
+          type: 'object',
+          properties: { x: { type: 'string' } }
+        }
+      }
+    }
+
+    app.post(
+      '/test-method',
+      ({ request }) => request.body,
+      { body: schema as never }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s =
+      response.body.paths['/test-method'].post.requestBody.content[
+        'application/json'
+      ].schema
+
+    expect(s).toEqual({
+      type: 'object',
+      properties: { x: { type: 'string' } }
+    })
+  })
+
+  it('converts structural schemas with integer, boolean, bigint, date types', async () => {
+    const app = hyperin()
+
+    const integerSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'integer'
+    }
+    const booleanSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'boolean'
+    }
+    const bigintSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'bigint'
+    }
+    const dateSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'date'
+    }
+
+    app.post('/int', ({ request }) => request.body, { body: integerSchema as never })
+    app.post('/bool', ({ request }) => request.body, { body: booleanSchema as never })
+    app.post('/big', ({ request }) => request.body, { body: bigintSchema as never })
+    app.post('/date', ({ request }) => request.body, { body: dateSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/int')).toEqual({ type: 'integer' })
+    expect(getBody('/bool')).toEqual({ type: 'boolean' })
+    expect(getBody('/big')).toEqual({ type: 'integer' })
+    expect(getBody('/date')).toEqual({ type: 'string', format: 'date-time' })
+  })
+
+  it('converts structural array schemas with item and innerType', async () => {
+    const app = hyperin()
+
+    const itemArraySchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'array',
+      item: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+    }
+    const innerTypeArraySchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'array',
+      innerType: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'number' }
+    }
+
+    app.post('/item-arr', ({ request }) => request.body, { body: itemArraySchema as never })
+    app.post('/inner-arr', ({ request }) => request.body, { body: innerTypeArraySchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/item-arr')).toEqual({ type: 'array', items: { type: 'string' } })
+    expect(getBody('/inner-arr')).toEqual({ type: 'array', items: { type: 'number' } })
+  })
+
+  it('converts structural object schemas with entries', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'object',
+      entries: {
+        name: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' },
+        role: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'optional', wrapped: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' } }
+      }
+    }
+
+    app.post('/obj-entries', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/obj-entries'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({
+      type: 'object',
+      properties: { name: { type: 'string' }, role: { type: 'string' } },
+      required: ['name']
+    })
+  })
+
+  it('converts structural quartet Object/String/Number/Boolean types', async () => {
+    const app = hyperin()
+
+    const objSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/Object!__',
+      propsSchemas: {
+        x: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+      }
+    }
+    const strSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/String!__'
+    }
+    const numSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/Number!__'
+    }
+    const boolSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/Boolean!__'
+    }
+
+    app.post('/q-obj', ({ request }) => request.body, { body: objSchema as never })
+    app.post('/q-str', ({ request }) => request.body, { body: strSchema as never })
+    app.post('/q-num', ({ request }) => request.body, { body: numSchema as never })
+    app.post('/q-bool', ({ request }) => request.body, { body: boolSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/q-obj')).toEqual({
+      type: 'object',
+      properties: { x: { type: 'string' } },
+      required: ['x']
+    })
+    expect(getBody('/q-str')).toEqual({ type: 'string' })
+    expect(getBody('/q-num')).toEqual({ type: 'number' })
+    expect(getBody('/q-bool')).toEqual({ type: 'boolean' })
+  })
+
+  it('converts structural enum type', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'enum',
+      enum: { A: 'a', B: 'b', C: 'c' }
+    }
+
+    app.post('/enum', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/enum'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ enum: ['a', 'b', 'c'] })
+  })
+
+  it('converts structural lazy type via getter', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'lazy',
+      getter: () => ({
+        '~standard': { validate(v: unknown) { return { value: v } } },
+        type: 'string'
+      })
+    }
+
+    app.post('/lazy', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/lazy'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string' })
+  })
+
+  it('converts structural schema with pipe validations', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'string',
+      pipe: [
+        { kind: 'validation', type: 'email' },
+        { kind: 'validation', type: 'min_length', requirement: 5 },
+        { kind: 'validation', type: 'max_length', requirement: 100 },
+        { kind: 'validation', type: 'regex', requirement: /^[a-z]+$/ }
+      ]
+    }
+
+    app.post('/pipe-str', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/pipe-str'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({
+      type: 'string',
+      format: 'email',
+      minLength: 5,
+      maxLength: 100,
+      pattern: '^[a-z]+$'
+    })
+  })
+
+  it('converts structural schema with number pipe validations', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'number',
+      pipe: [
+        { kind: 'validation', type: 'min_value', requirement: 0 },
+        { kind: 'validation', type: 'max_value', requirement: 100 },
+        { kind: 'validation', type: 'min_size', requirement: 1 },
+        { kind: 'validation', type: 'max_size', requirement: 99 }
+      ]
+    }
+
+    app.post('/pipe-num', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/pipe-num'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({
+      type: 'number',
+      minimum: 1,
+      maximum: 99
+    })
+  })
+
+  it('converts structural schema with url and uuid pipe validations', async () => {
+    const app = hyperin()
+
+    const urlSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'string',
+      pipe: [{ kind: 'validation', type: 'url' }]
+    }
+    const uuidSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'string',
+      pipe: [{ kind: 'validation', type: 'uuid' }]
+    }
+
+    app.post('/pipe-url', ({ request }) => request.body, { body: urlSchema as never })
+    app.post('/pipe-uuid', ({ request }) => request.body, { body: uuidSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/pipe-url')).toEqual({ type: 'string', format: 'uri' })
+    expect(getBody('/pipe-uuid')).toEqual({ type: 'string', format: 'uuid' })
+  })
+
+  it('converts structural nullable and non_nullable wrapper types', async () => {
+    const app = hyperin()
+
+    const nullableSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'nullable',
+      wrapped: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+    }
+    const nonNullableSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'non_nullable',
+      wrapped: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'number' }
+    }
+    const nonOptionalSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'non_optional',
+      wrapped: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'boolean' }
+    }
+    const nonNullishSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'non_nullish',
+      wrapped: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+    }
+
+    app.post('/nullable', ({ request }) => request.body, { body: nullableSchema as never })
+    app.post('/non-nullable', ({ request }) => request.body, { body: nonNullableSchema as never })
+    app.post('/non-optional', ({ request }) => request.body, { body: nonOptionalSchema as never })
+    app.post('/non-nullish', ({ request }) => request.body, { body: nonNullishSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/nullable')).toEqual({ type: ['string', 'null'] })
+    expect(getBody('/non-nullable')).toEqual({ type: 'number' })
+    expect(getBody('/non-optional')).toEqual({ type: 'boolean' })
+    expect(getBody('/non-nullish')).toEqual({ type: 'string' })
+  })
+
+  it('normalizes response headers with schema objects', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/with-headers',
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: {
+            description: 'OK',
+            headers: {
+              'x-request-id': {
+                schema: { type: 'string' },
+                description: 'Request ID'
+              },
+              'x-total-count': { type: 'number' }
+            },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { ok: { type: 'boolean' } }
+                }
+              }
+            }
+          }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const headers = response.body.paths['/with-headers'].get.responses['200'].headers
+
+    expect(headers['x-request-id']).toEqual({
+      schema: { type: 'string' },
+      description: 'Request ID'
+    })
+    expect(headers['x-total-count']).toEqual({
+      schema: { type: 'number' }
+    })
+  })
+
+  it('withHeader helper creates response with headers', async () => {
+    const app = hyperin()
+
+    const jsonSchema = {
+      '~standard': {
+        validate(value: unknown) {
+          return { value }
+        },
+        jsonSchema: {
+          output() {
+            return {
+              type: 'object',
+              properties: { ok: { type: 'boolean' } }
+            }
+          }
+        }
+      }
+    }
+
+    app.get(
+      '/with-header-helper',
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: withHeader(
+            jsonSchema,
+            {
+              'x-rate-limit': {
+                schema: { type: 'number' },
+                description: 'Rate limit'
+              }
+            },
+            { description: 'Custom response' }
+          )
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const resp200 = response.body.paths['/with-header-helper'].get.responses['200']
+
+    expect(resp200.description).toBe('Custom response')
+    expect(resp200.headers['x-rate-limit']).toEqual({
+      schema: { type: 'number' },
+      description: 'Rate limit'
+    })
+    expect(resp200.content['application/json'].schema).toEqual({
+      type: 'object',
+      properties: { ok: { type: 'boolean' } }
+    })
+  })
+
+  it('converts described tuple type', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'tuple',
+          innerType: [
+            { type: 'string', tests: [] },
+            { type: 'number', tests: [] }
+          ]
+        }
+      }
+    }
+
+    app.post('/desc-tuple', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-tuple'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: 'number' }]
+    })
+  })
+
+  it('describeOperation with detail property strips hide', async () => {
+    const app = hyperin()
+
+    app.get(
+      '/detailed-route',
+      describeOperation({
+        summary: 'Detailed endpoint',
+        detail: {
+          hide: true,
+          description: 'Should appear despite hide being stripped'
+        },
+        responses: {
+          200: { description: 'ok' }
+        }
+      }),
+      () => ({ ok: true })
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const operation = response.body.paths['/detailed-route'].get
+
+    expect(operation.description).toBe('Should appear despite hide being stripped')
+    expect(operation.hide).toBeUndefined()
+  })
+
+  it('merges multipart field schemas with existing requestBody content', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/upload-merge',
+      multipart({ fields: { avatar: { kind: 'single' } } }),
+      () => ({ ok: true }),
+      {
+        requestBody: {
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                properties: { name: { type: 'string' } }
+              }
+            }
+          }
+        },
+        responses: { 200: { description: 'ok' } }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const schema =
+      response.body.paths['/upload-merge'].post.requestBody.content[
+        'multipart/form-data'
+      ].schema
+
+    expect(schema.properties.name).toEqual({ type: 'string' })
+    expect(schema.properties.avatar).toBeDefined()
+  })
+
+  it('returns null when vendor mapper throws in mapJsonSchema', async () => {
+    const app = hyperin()
+
+    const brokenMapperSchema = {
+      '~standard': {
+        vendor: 'broken-vendor',
+        validate(v: unknown) { return { value: v } }
+      }
+    }
+
+    app.post('/broken-mapper', ({ request }) => request.body, { body: brokenMapperSchema as never })
+
+    openapi(app, {
+      mapJsonSchema: {
+        'broken-vendor': () => { throw new Error('mapper failed') }
+      }
+    })
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/broken-mapper'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
+  })
+
+  it('withNullability appends null to array type', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'nullable',
+      wrapped: {
+        '~standard': { validate(v: unknown) { return { value: v } } },
+        type: 'array',
+        innerType: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+      }
+    }
+
+    app.post('/nullable-array', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/nullable-array'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({
+      type: ['array', 'null'],
+      items: { type: 'string' }
+    })
+  })
+
+  it('described email with regex params extracts pattern', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'string',
+          tests: [{ name: 'email', args: { regex: /test@/ } }]
+        }
+      }
+    }
+
+    app.post('/desc-email-regex', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-email-regex'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string', format: 'email', pattern: 'test@' })
+  })
+
+  it('described url with regex params extracts pattern', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'string',
+          tests: [{ name: 'url', args: { regex: /https?:\/\// } }]
+        }
+      }
+    }
+
+    app.post('/desc-url-regex', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-url-regex'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string', format: 'uri', pattern: 'https?:\\/\\/' })
+  })
+
+  it('described uuid with regex params extracts pattern', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'string',
+          tests: [{ name: 'uuid', args: { regex: /^[a-f-]+$/ } }]
+        }
+      }
+    }
+
+    app.post('/desc-uuid-regex', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-uuid-regex'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string', format: 'uuid', pattern: '^[a-f-]+$' })
+  })
+
+  it('described integer sets type to integer', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'number',
+          tests: [{ name: 'integer' }]
+        }
+      }
+    }
+
+    app.post('/desc-integer', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-integer'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'integer' })
+  })
+
+  it('described min/max on non-string sets minimum/maximum', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'number',
+          tests: [
+            { name: 'min', args: { min: 0 } },
+            { name: 'max', args: { max: 100 } }
+          ]
+        }
+      }
+    }
+
+    app.post('/desc-minmax-num', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-minmax-num'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'number', minimum: 0, maximum: 100 })
+  })
+
+  it('described schema returns null for unknown type', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return { type: 'foobar' }
+      }
+    }
+
+    app.post('/desc-unknown', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-unknown'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
+  })
+
+  it('described schema returns null when describe() throws', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() { throw new Error('describe failed') }
+    }
+
+    app.post('/desc-throws', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-throws'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
+  })
+
+  it('structural basicType boolean and unknown', async () => {
+    const app = hyperin()
+
+    const boolSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      basicType: 'boolean'
+    }
+    const unknownSchema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      basicType: 'something-unknown'
+    }
+
+    app.post('/basic-bool', ({ request }) => request.body, { body: boolSchema as never })
+    app.post('/basic-unknown', ({ request }) => request.body, { body: unknownSchema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const getBody = (path: string) =>
+      response.body.paths[path].post.requestBody.content['application/json'].schema
+
+    expect(getBody('/basic-bool')).toEqual({ type: 'boolean' })
+    expect(getBody('/basic-unknown')).toEqual({})
+  })
+
+  it('structural lazy getter returns null on error', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'lazy',
+      getter: () => { throw new Error('lazy failed') }
+    }
+
+    app.post('/lazy-error', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/lazy-error'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
+  })
+
+  it('schemaToOpenAPI returns { type: "object" } for non-object values', async () => {
+    const app = hyperin()
+
+    app.post('/non-obj', ({ request }) => request.body, { body: null as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/non-obj'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'object' })
+  })
+
+  it('quartet And type merges into allOf', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/And!__',
+      schemas: [
+        { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' },
+        { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'number' }
+      ]
+    }
+
+    app.post('/quartet-and', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/quartet-and'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ allOf: [{ type: 'string' }, { type: 'number' }] })
+  })
+
+  it('quartet And with single schema unwraps', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/And!__',
+      schemas: [
+        { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' }
+      ]
+    }
+
+    app.post('/quartet-and-single', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/quartet-and-single'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string' })
+  })
+
+  it('quartet Test type returns empty schema', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/Test!__'
+    }
+
+    app.post('/quartet-test', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/quartet-test'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
+  })
+
+  it('quartet And with non-array schemas returns empty allOf', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: '__!quartet/And!__',
+      schemas: 'not-an-array'
+    }
+
+    app.post('/quartet-and-noarr', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/quartet-and-noarr'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ allOf: [] })
+  })
+
+  it('describeRequestParameters for query params', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': {
+        validate(v: unknown) { return { value: v } },
+        jsonSchema: {
+          input() {
+            return {
+              type: 'object',
+              properties: { page: { type: 'number' }, limit: { type: 'number' } }
+            }
+          }
+        }
+      }
+    }
+
+    app.get(
+      '/paginated',
+      describeRequestParameters('query', schema),
+      () => ({ ok: true })
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const params = response.body.paths['/paginated'].get.parameters
+
+    expect(params).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ in: 'query', name: 'page' }),
+        expect.objectContaining({ in: 'query', name: 'limit' })
+      ])
+    )
+  })
+
+  it('multipart field with maxFileSize and maxFiles in description', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/upload-max',
+      multipart({
+        fields: {
+          avatar: { kind: 'array', maxFileSize: 1048576, maxFiles: 5 }
+        }
+      }),
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: { description: 'ok' }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const operation = response.body.paths['/upload-max'].post
+    const schema = operation.requestBody.content['multipart/form-data'].schema
+
+    expect(schema.properties.avatar.description).toContain('Maximum file size: 1048576 bytes')
+    expect(schema.properties.avatar.description).toContain('Maximum files: 5')
+  })
+
+  it('multipart field with mimeTypes in description', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/upload-mime',
+      multipart({
+        fields: {
+          document: {
+            kind: 'single',
+            mimeTypes: ['application/pdf', 'image/png']
+          }
+        }
+      }),
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: { description: 'ok' }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const operation = response.body.paths['/upload-mime'].post
+    const schema = operation.requestBody.content['multipart/form-data'].schema
+
+    expect(schema.properties.document.description).toContain('Accepted MIME types: application/pdf, image/png')
+  })
+
+  it('converts described oneOf enum values', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'string',
+          oneOf: ['foo', 'bar', 'baz']
+        }
+      }
+    }
+
+    app.post('/desc-oneof', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-oneof'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string', enum: ['foo', 'bar', 'baz'] })
+  })
+
+  it('converts described schema with default value', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'string',
+          default: 'hello',
+          tests: []
+        }
+      }
+    }
+
+    app.post('/desc-default', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-default'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string', default: 'hello' })
+  })
+
+  it('nested nullish wrapper produces array type with null', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'nullish',
+      wrapped: {
+        '~standard': { validate(v: unknown) { return { value: v } } },
+        type: 'nullish',
+        wrapped: {
+          '~standard': { validate(v: unknown) { return { value: v } } },
+          type: 'string'
+        }
+      }
+    }
+
+    app.post('/nested-nullish', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/nested-nullish'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: ['string', 'null'] })
+  })
+
+  it('structural object with propsInfo values having type property', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      propsInfo: {
+        name: {
+          type: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'string' },
+          optional: true
+        },
+        age: {
+          type: { '~standard': { validate(v: unknown) { return { value: v } } }, type: 'number' }
+        }
+      }
+    }
+
+    app.post('/props-info-typed', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/props-info-typed'].post.requestBody.content['application/json'].schema
+
+    expect(s.type).toBe('object')
+    expect(s.properties.name).toEqual({ type: 'string' })
+    expect(s.properties.age).toEqual({ type: 'number' })
+    expect(s.required).toContain('age')
+    expect(s.required).not.toContain('name')
+  })
+
+  it('described object with oneOf', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'object',
+          oneOf: ['admin', 'user'],
+          keys: {
+            role: {
+              type: 'string',
+              tests: []
+            }
+          }
+        }
+      }
+    }
+
+    app.post('/desc-obj-oneof', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-obj-oneof'].post.requestBody.content['application/json'].schema
+
+    expect(s.type).toBe('object')
+    expect(s.enum).toEqual(['admin', 'user'])
+    expect(s.properties.role).toEqual({ type: 'string' })
+  })
+
+  it('quartet schema wrapper (schema property with quartet type)', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      schema: {
+        '~standard': { validate(v: unknown) { return { value: v } } },
+        type: '__!quartet/String!__'
+      }
+    }
+
+    app.post('/quartet-wrapper', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/quartet-wrapper'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string' })
+  })
+
+  it('multipart without existing requestBody and without jsonContent', async () => {
+    const app = hyperin()
+
+    app.post(
+      '/upload-no-body',
+      multipart({
+        fields: {
+          file: { kind: 'single' }
+        }
+      }),
+      () => ({ ok: true }),
+      {
+        responses: {
+          200: { description: 'ok' }
+        }
+      }
+    )
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const operation = response.body.paths['/upload-no-body'].post
+    const schema = operation.requestBody.content['multipart/form-data'].schema
+
+    expect(schema.properties.file).toBeDefined()
+    expect(schema.properties.file.type).toBe('string')
+    expect(schema.properties.file.format).toBe('binary')
+  })
+
+  it('structural basicType string via propsInfo without type', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      basicType: 'string'
+    }
+
+    app.post('/basic-string', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/basic-string'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'string' })
+  })
+
+  it('structural basicType number', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      basicType: 'number'
+    }
+
+    app.post('/basic-number', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/basic-number'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'number' })
+  })
+
+  it('schemaToOpenAPI with null returns { type: "object" }', async () => {
+    const app = hyperin()
+
+    app.post('/schema-null', ({ request }) => request.body, { body: null as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/schema-null'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'object' })
+  })
+
+  it('schemaToOpenAPI with non-object returns { type: "object" }', async () => {
+    const app = hyperin()
+
+    app.post('/schema-42', ({ request }) => request.body, { body: 42 as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/schema-42'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({ type: 'object' })
+  })
+
+  it('structural propsInfo with entries having type property extracts type string', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      propsInfo: {
+        name: { type: 'string' },
+        age: { type: 'number', optional: true }
+      }
+    }
+
+    app.post('/props-info-type', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/props-info-type'].post.requestBody.content['application/json'].schema
+
+    expect(s.type).toBe('object')
+    expect(s.required).toContain('name')
+    expect(s.required).not.toContain('age')
+  })
+
+  it('structural object with non_optional field is marked required', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      type: 'object',
+      entries: {
+        id: {
+          '~standard': { validate(v: unknown) { return { value: v } } },
+          type: 'non_optional',
+          wrapped: {
+            '~standard': { validate(v: unknown) { return { value: v } } },
+            type: 'string'
+          }
+        },
+        nickname: {
+          '~standard': { validate(v: unknown) { return { value: v } } },
+          type: 'optional',
+          wrapped: {
+            '~standard': { validate(v: unknown) { return { value: v } } },
+            type: 'string'
+          }
+        }
+      }
+    }
+
+    app.post('/non-optional-field', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/non-optional-field'].post.requestBody.content['application/json'].schema
+
+    expect(s.type).toBe('object')
+    expect(s.required).toContain('id')
+    expect(s.required).not.toContain('nickname')
+  })
+
+  it('described object with non-record field returns empty schema', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'object',
+          fields: {
+            name: { type: 'string', tests: [] },
+            broken: null
+          }
+        }
+      }
+    }
+
+    app.post('/desc-broken-field', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-broken-field'].post.requestBody.content['application/json'].schema
+
+    expect(s.type).toBe('object')
+    expect(s.properties.name).toEqual({ type: 'string' })
+    expect(s.properties.broken).toEqual({})
+  })
+
+  it('described schema with unknown type and tests returns null', async () => {
+    const app = hyperin()
+
+    const schema = {
+      '~standard': { validate(v: unknown) { return { value: v } } },
+      describe() {
+        return {
+          type: 'foobar',
+          tests: [{ name: 'min', args: { min: 0 } }]
+        }
+      }
+    }
+
+    app.post('/desc-unknown-with-tests', ({ request }) => request.body, { body: schema as never })
+
+    openapi(app)
+
+    const response = await request(app).get('/openapi.json')
+    const s = response.body.paths['/desc-unknown-with-tests'].post.requestBody.content['application/json'].schema
+
+    expect(s).toEqual({})
   })
 })

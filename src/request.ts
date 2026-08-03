@@ -3,6 +3,7 @@ import type { Socket } from 'node:net'
 import type { ParsedUrlQuery } from 'node:querystring'
 
 import { normalizeIp } from '#/utils/trust-proxy'
+import { isUnsafePropertyKey } from '#/utils/sanitize'
 
 export type RequestParams = Record<string, unknown>
 export type RequestQuery = ParsedUrlQuery | Record<string, unknown>
@@ -59,10 +60,6 @@ export function attachRequestMethods(request: IncomingMessage): Request {
   Object.setPrototypeOf(request, Request.prototype)
   initRequestState(request)
   return request as Request
-}
-
-function isUnsafePropertyKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype'
 }
 
 // ─────────────────────────────────────────────────────────────

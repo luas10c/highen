@@ -3,6 +3,7 @@ import { dirname, isAbsolute, resolve } from 'node:path'
 
 import type { Application, HttpMethod } from './instance'
 import type { Handler } from './types'
+import { isObjectRecord, normalizePath } from '#/utils/guards'
 
 export interface OpenAPISchema {
   $ref?: string
@@ -640,11 +641,6 @@ const modelMetadataKey = Symbol.for('hyperin.openapi.models')
 const multipartMiddlewareKey = Symbol.for('hyperin.multipart.middleware')
 const multipartFieldsKey = Symbol.for('hyperin.multipart.fields')
 
-function normalizePath(path: string | undefined, fallback: string): string {
-  if (!path || path === '') return fallback
-  return path.startsWith('/') ? path : `/${path}`
-}
-
 function toOpenAPIPath(path: string): string {
   return path
     .split('/')
@@ -765,10 +761,6 @@ function withNullability(
   return schema.type === 'null'
     ? schema
     : { ...schema, type: [schema.type, 'null'] }
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return value != null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function inferOptionalityFromShape(schema: unknown): boolean {
@@ -2174,11 +2166,7 @@ function recordOperation(
 }
 
 function cloneSchema(schema: OpenAPISchema): OpenAPISchema {
-  return JSON.parse(JSON.stringify(schema)) as OpenAPISchema
-}
-
-function cloneComponents(components: OpenAPIComponents): OpenAPIComponents {
-  return JSON.parse(JSON.stringify(components)) as OpenAPIComponents
+  return structuredClone(schema)
 }
 
 async function extractHandlerOperation(
@@ -2605,9 +2593,16 @@ export async function getOpenAPIDocument(
       && Object.keys(extractedSchemas).length > 0
       ? extractedSchemas
       : undefined
-  const documentationComponents = state.options.documentation?.components
-    ? cloneComponents(state.options.documentation.components)
-    : undefined
+  let documentationComponents: OpenAPIComponents | undefined
+  if (state.options.documentation?.components) {
+    try {
+      documentationComponents = JSON.parse(
+        JSON.stringify(state.options.documentation.components)
+      ) as OpenAPIComponents
+    } catch {
+      documentationComponents = undefined
+    }
+  }
   const components
     = documentationComponents || schemas
       ? {
@@ -2660,9 +2655,10 @@ export async function getOpenAPIDocument(
   }
 }
 
-export function clearOpenAPIRegistry(): void {
-  // Kept for backward compatibility. OpenAPI state is now isolated per app.
-}
+/**
+ * @deprecated No longer needed. OpenAPI state is now isolated per app instance.
+ */
+export function clearOpenAPIRegistry(): void {}
 
 async function writeOpenAPIFile(
   file: string,

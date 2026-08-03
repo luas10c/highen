@@ -8,10 +8,7 @@ import {
 import type { Request, RequestBody } from '#/request'
 import type { Response } from '#/response'
 import type { Middleware } from '#/types'
-
-function isUnsafePropertyKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype'
-}
+import { isUnsafePropertyKey } from '#/utils/sanitize'
 
 function createSafeRecord<T = unknown>(): Record<string, T> {
   return Object.create(null) as Record<string, T>
@@ -118,23 +115,7 @@ export interface UrlencodedOptions extends BodyParserOptions {
 
 /** Extracts the charset from Content-Type, e.g. 'utf-8', 'iso-8859-1' */
 function indexOfCharset(contentType: string): number {
-  for (let i = 0; i <= contentType.length - 8; i++) {
-    if (
-      contentType.charCodeAt(i) === 99
-      && contentType.charCodeAt(i + 1) === 104
-      && contentType.charCodeAt(i + 2) === 97
-      && contentType.charCodeAt(i + 3) === 114
-      && contentType.charCodeAt(i + 4) === 115
-      && contentType.charCodeAt(i + 5) === 101
-      && contentType.charCodeAt(i + 6) === 116
-      && contentType.charCodeAt(i + 7) === 61
-    ) {
-      return i
-    }
-  }
-
-  const lower = contentType.toLowerCase()
-  return lower.indexOf('charset=')
+  return contentType.toLowerCase().indexOf('charset=')
 }
 
 function getCharset(contentType: string, fallback: string): string {

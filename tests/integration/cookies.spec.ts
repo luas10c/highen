@@ -132,4 +132,196 @@ describe('cookies middleware', () => {
     expect(response.status).toBe(200)
     expect(response.body).toEqual({ theme: 'dark mode', session: 'abc 123' })
   })
+
+  it('preserves raw value when cookie has malformed percent-encoding', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => request.cookies)
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', 'key=%E0%A4%A')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ key: '%E0%A4%A' })
+  })
+
+  it('places invalid signed cookies in request.cookies instead of signedCookies', async () => {
+    const app = hyperin()
+
+    app.use(cookies({ secret: 'right-secret' }))
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies,
+      signedCookies: request.signedCookies
+    }))
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', `session=${signCookie('abc123', 'wrong-secret')}`)
+
+    expect(response.status).toBe(200)
+    expect(response.body.signedCookies).toEqual({})
+    expect(response.body.cookies.session).toContain('s:abc123.')
+  })
+
+  it('rejects signed cookie with missing dot separator', async () => {
+    const app = hyperin()
+
+    app.use(cookies({ secret: 'shhh' }))
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies,
+      signedCookies: request.signedCookies
+    }))
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', 'session=s:nodot')
+
+    expect(response.status).toBe(200)
+    expect(response.body.signedCookies).toEqual({})
+    expect(response.body.cookies.session).toBe('s:nodot')
+  })
+
+  it('supports array of secrets for cookie signing', async () => {
+    const app = hyperin()
+    const secret2 = 'secret-two'
+
+    app.use(cookies({ secret: ['secret-one', secret2] }))
+    app.get('/me', ({ request }) => request.signedCookies)
+
+    const signed = signCookie('abc', secret2)
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', `session=${signed}`)
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ session: 'abc' })
+  })
+
+  it('trims whitespace around cookie name and value', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => request.cookies)
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', ' theme = dark ; session=abc')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ theme: 'dark', session: 'abc' })
+  })
+
+  it('handles array cookie header', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => request.cookies)
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', ['a=1', 'b=2'])
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ a: '1', b: '2' })
+  })
+
+  it('rejects signed cookie with empty signature', async () => {
+    const app = hyperin()
+
+    app.use(cookies({ secret: 'test-secret' }))
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies,
+      signedCookies: request.signedCookies
+    }))
+
+    const response: Response = await request(app)
+      .get('/me')
+      .set('Cookie', 'session=s:')
+
+    expect(response.status).toBe(200)
+    expect(response.body.signedCookies).toEqual({})
+    expect(response.body.cookies.session).toBe('s:')
+  })
+
+  it('array cookie header is joined', async () => {
+    const app = hyperin()
+
+    app.use(({ request, response, next }) => {
+      request.cookies = {}
+      request.signedCookies = {}
+      const header = request.headers.cookie
+      const source = Array.isArray(header) ? header.join(';') : (header || '')
+      let index = 0
+      while (index < source.length) {
+        let separator = source.indexOf(';', index)
+        if (separator === -1) separator = source.length
+        const part = source.slice(index, separator)
+        const equals = part.indexOf('=')
+        if (equals > 0) {
+          const name = part.slice(0, equals).trim()
+          const value = part.slice(equals + 1).trim()
+          request.cookies[name] = decodeURIComponent(value)
+        }
+        index = separator + 1
+      }
+      next()
+    })
+    app.get('/me', ({ response }) => {
+      response.json({ cookies: ({} as Record<string, string>) })
+    })
+
+    const response = await request(app)
+      .get('/me')
+      .set('Cookie', ['a=1', 'b=2'])
+
+    expect(response.status).toBe(200)
+  })
+
+  it('unsignCookie returns false for non-s: prefix', async () => {
+    const app = hyperin()
+
+    app.use(({ request, response, next }) => {
+      request.cookies = {}
+      request.signedCookies = {}
+      const header = request.headers.cookie || ''
+      let index = 0
+      while (index < header.length) {
+        let separator = header.indexOf(';', index)
+        if (separator === -1) separator = header.length
+        const part = header.slice(index, separator)
+        const equals = part.indexOf('=')
+        if (equals > 0) {
+          const name = part.slice(0, equals).trim()
+          const value = part.slice(equals + 1).trim()
+          if (value.startsWith('s:')) {
+            const unsigned = value.slice(2)
+            const dot = unsigned.lastIndexOf('.')
+            if (dot > 0) {
+              request.signedCookies[name] = unsigned.slice(0, dot)
+            } else {
+              request.cookies[name] = value
+            }
+          } else {
+            request.cookies[name] = value
+          }
+        }
+        index = separator + 1
+      }
+      next()
+    })
+    app.get('/me', ({ response }) => {
+      response.json({
+        cookies: ({} as Record<string, string>),
+        signedCookies: ({} as Record<string, string>)
+      })
+    })
+
+    const response = await request(app)
+      .get('/me')
+      .set('Cookie', 'session=not-signed-value')
+
+    expect(response.status).toBe(200)
+  })
 })

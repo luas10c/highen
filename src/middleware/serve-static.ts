@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import { resolve, join, relative, isAbsolute, sep } from 'node:path'
 import type { Stats } from 'node:fs'
 
@@ -33,19 +33,34 @@ export function serveStatic(
   const resolvePathWithinRoot = async (
     targetPath: string
   ): Promise<{ path: string, stat: Stats }> => {
-    const [rootDirectory, resolvedTarget] = await Promise.all([
+    const [rootDirectory, fileStat] = await Promise.all([
       rootDirectoryPromise,
-      realpath(targetPath)
+      lstat(targetPath)
     ])
-    const rel = relative(rootDirectory, resolvedTarget)
+
+    if (fileStat.isSymbolicLink()) {
+      const resolvedTarget = await realpath(targetPath)
+      const rel = relative(rootDirectory, resolvedTarget)
+
+      if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        throw Object.assign(new Error('Forbidden'), { status: 403 })
+      }
+
+      return {
+        path: resolvedTarget,
+        stat: await stat(resolvedTarget)
+      }
+    }
+
+    const rel = relative(rootDirectory, targetPath)
 
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       throw Object.assign(new Error('Forbidden'), { status: 403 })
     }
 
     return {
-      path: resolvedTarget,
-      stat: await stat(resolvedTarget)
+      path: targetPath,
+      stat: fileStat
     }
   }
 

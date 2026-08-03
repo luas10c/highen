@@ -1,9 +1,8 @@
-import type { Request } from '../request'
-import type { Response } from '../response'
-import type { Middleware } from '#/types'
+import type { Request } from '#/request'
+import type { Response } from '#/response'
+import type { Middleware, MaybePromise } from '#/types'
 
 export type RateLimitAlgorithm = 'fixed-window' | 'token-bucket'
-type MaybePromise<T> = T | Promise<T>
 
 export interface RateLimitResult {
   allowed: boolean
@@ -267,7 +266,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
       }
 
       // Maintain normal behavior: refill-like calculation to see if the bucket can be kept
-      const refillPerMs = (options.limit ?? 0) / (options.windowMs ?? 1)
+      const refillPerMs = (options.limit ?? 0) / Math.max(1, options.windowMs ?? 1)
       const tokens = Math.min(
         options.limit,
         entry.tokens + elapsed * refillPerMs
@@ -318,7 +317,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
     options: RateLimitStoreOptions,
     now: number
   ): RateLimitResult {
-    const refillPerMs = options.limit / options.windowMs
+    const refillPerMs = options.limit / Math.max(1, options.windowMs)
     const existing = this.#tokenBucketEntries.get(key)
 
     if (!existing) {
@@ -471,7 +470,7 @@ export function throttler(options: RateLimitOptions = {}): Middleware {
   const legacyHeaders = options.legacyHeaders ?? false
   const requestPropertyName = options.requestPropertyName ?? 'rateLimit'
   const algorithm = options.algorithm ?? 'fixed-window'
-  const windowMs = options.windowMs ?? 60_000
+  const windowMs = Math.max(1, options.windowMs ?? 60_000)
 
   return async ({ request, response, next }) => {
     if (options.skip?.(request, response)) {
@@ -519,7 +518,6 @@ export function throttler(options: RateLimitOptions = {}): Middleware {
         = typeof message === 'string'
           ? {
               statusCode,
-              path: request.url,
               message
             }
           : message

@@ -12,6 +12,7 @@ import {
 import type { Request } from '#/request'
 import type { Response } from '#/response'
 import type { Middleware } from '#/types'
+import { appendVary } from '#/utils/vary'
 
 type CompressionEncoding = 'br' | 'gzip' | 'deflate'
 
@@ -71,16 +72,6 @@ const DEFAULT_ENCODINGS: readonly CompressionEncoding[] = [
   'deflate'
 ]
 
-function appendVary(
-  current: number | string | string[] | readonly string[] | undefined
-): string {
-  if (current === undefined) return 'Accept-Encoding'
-
-  const source = Array.isArray(current) ? current.join(', ') : String(current)
-  if (source.toLowerCase().includes('accept-encoding')) return source
-  return `${source}, Accept-Encoding`
-}
-
 function parseContentLength(
   value: number | string | string[] | undefined
 ): number | null {
@@ -92,10 +83,19 @@ function parseContentLength(
   return null
 }
 
+const NO_TRANSFORM_REGEX = /(?:^|,)\s*no-transform\s*(?:,|$)/i
+
 function isCompressibleContentType(contentType: string | undefined): boolean {
   if (!contentType) return false
 
-  const normalized = contentType.split(';')[0].trim().toLowerCase()
+  const semicolonIndex = contentType.indexOf(';')
+  const normalized = (
+    semicolonIndex === -1
+      ? contentType
+      : contentType.substring(0, semicolonIndex)
+  )
+    .trim()
+    .toLowerCase()
 
   return (
     normalized.startsWith('text/')
@@ -122,7 +122,7 @@ function shouldSkipCompression(request: Request, response: Response): boolean {
   const cacheControl = response.getHeader('Cache-Control')
   if (
     typeof cacheControl === 'string'
-    && /(?:^|,)\s*no-transform\s*(?:,|$)/i.test(cacheControl)
+    && NO_TRANSFORM_REGEX.test(cacheControl)
   ) {
     return true
   }
@@ -248,7 +248,9 @@ export function compress(options: CompressOptions = {}): Middleware {
     let started = false
     let passthrough = false
 
-    const canBypassCompression = (finalChunkLength?: number): boolean => {
+    const shouldSkipCompressionCheck = (
+      finalChunkLength?: number
+    ): boolean => {
       if (shouldSkipCompression(request, response)) return true
       if (response.headersSent) return true
 
@@ -295,12 +297,14 @@ export function compress(options: CompressOptions = {}): Middleware {
         originalEnd()
       })
       compressionStream.on('error', (error: Error) => {
+        response.write = originalWrite
+        response.end = originalEnd
         response.destroy(error)
       })
 
       response.removeHeader('Content-Length')
       response.setHeader('Content-Encoding', selectedEncoding)
-      response.setHeader('Vary', appendVary(response.getHeader('Vary')))
+      response.setHeader('Vary', appendVary(response.getHeader('Vary'), 'Accept-Encoding'))
 
       for (const chunk of buffered) compressionStream.write(chunk)
       buffered = []
@@ -403,7 +407,7 @@ export function compress(options: CompressOptions = {}): Middleware {
         !passthrough
         && !compressionStream
         && bufferedLength === 0
-        && canBypassCompression(endBuffer?.length)
+        && shouldSkipCompressionCheck(endBuffer?.length)
       ) {
         if (chunk === undefined) {
           return cb ? originalEnd(cb) : originalEnd()

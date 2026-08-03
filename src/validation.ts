@@ -16,6 +16,7 @@ import {
   attachOpenAPIFragmentMetadata,
   createOpenAPIOperationFragment
 } from './openapi'
+import { isObjectRecord } from '#/utils/guards'
 
 type SchemaInput = StandardSchemaV1 | unknown
 type RequestSource = 'body' | 'params' | 'query'
@@ -36,10 +37,6 @@ type ValidatorRunner = (data: unknown) => Promise<ValidationOutcome>
 type PreparedValidator = {
   source: RequestSource
   run: ValidatorRunner
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return value != null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function isStandardSchemaLike(schema: unknown): schema is StandardSchemaV1 {

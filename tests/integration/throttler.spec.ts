@@ -33,7 +33,6 @@ describe('throttler middleware', () => {
     expect(third.body).toEqual(
       expect.objectContaining({
         statusCode: 429,
-        path: '/limited',
         message: 'Too Many Requests'
       })
     )
@@ -90,7 +89,6 @@ describe('throttler middleware', () => {
     expect(response.status).toBe(429)
     expect(response.body).toEqual({
       statusCode: 429,
-      path: '/custom',
       message: 'blocked'
     })
   })
@@ -187,7 +185,6 @@ describe('throttler middleware', () => {
     expect(response.status).toBe(503)
     expect(response.body).toEqual({
       statusCode: 503,
-      path: '/limited',
       message: 'temporarily unavailable'
     })
   })
@@ -240,5 +237,333 @@ describe('throttler middleware', () => {
 
     expect(first.status).toBe(200)
     expect(second.status).toBe(200)
+  })
+
+  it('coerces windowMs to 1 when set to 0 to avoid division by zero', async () => {
+    const store = new MemoryRateLimitStore()
+
+    const result = store.consume('key', {
+      algorithm: 'token-bucket',
+      limit: 5,
+      windowMs: 0
+    })
+
+    expect(result.allowed).toBe(true)
+    expect(result.remaining).toBe(4)
+  })
+
+  it('decrements counter when skipFailedRequests=true and response is 500', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 1,
+        windowMs: 60_000,
+        keyGenerator: () => 'same',
+        skipFailedRequests: true
+      })
+    )
+    app.get('/fail', ({ response }) => {
+      response.status(500).send('error')
+    })
+
+    const first: Response = await request(app).get('/fail')
+    const second: Response = await request(app).get('/fail')
+
+    expect(first.status).toBe(500)
+    expect(second.status).toBe(500)
+  })
+
+  it('supports dynamic limit function', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: (req) => (req.path === '/admin' ? 1 : 100),
+        windowMs: 60_000,
+        keyGenerator: () => 'same'
+      })
+    )
+    app.get('/admin', () => 'ok')
+
+    const first: Response = await request(app).get('/admin')
+    const second: Response = await request(app).get('/admin')
+
+    expect(first.status).toBe(200)
+    expect(first.headers['ratelimit-limit']).toBe('1')
+    expect(second.status).toBe(429)
+  })
+
+  it('supports function-based message', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 0,
+        keyGenerator: () => 'same',
+        message: (req) => ({ error: `Blocked at ${req.path}` })
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(429)
+    expect(response.body).toEqual({ error: 'Blocked at /test' })
+  })
+
+  it('supports function-based statusCode', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 0,
+        keyGenerator: () => 'same',
+        statusCode: () => 503
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(503)
+  })
+
+  it('decrement removes fixed-window entry when count reaches 0', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      limit: 5,
+      windowMs: 60_000
+    }
+
+    store.consume('key', opts)
+    store.decrement?.('key', opts)
+
+    const result = store.consume('key', opts)
+    expect(result.remaining).toBe(4)
+  })
+
+  it('decrement adds token back in token bucket', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      limit: 1,
+      windowMs: 60_000
+    }
+
+    store.consume('key', opts)
+    store.decrement?.('key', opts)
+
+    const result = store.consume('key', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('decrement is no-op for non-existent key', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      limit: 5,
+      windowMs: 60_000
+    }
+
+    expect(() => store.decrement?.('nonexistent', opts)).not.toThrow()
+  })
+
+  it('sweeps expired entries after 1024 consume calls', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      limit: 10_000,
+      windowMs: 1
+    }
+
+    for (let i = 0; i < 1024; i++) {
+      store.consume(`key-${i}`, opts)
+    }
+
+    const result = store.consume('new-after-sweep', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('sweeps expired token-bucket entries', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      limit: 1,
+      windowMs: 1
+    }
+
+    store.consume('bucket-sweep', opts)
+
+    for (let i = 0; i < 1024; i++) {
+      store.consume(`filler-${i}`, opts)
+    }
+
+    const result = store.consume('bucket-sweep', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('token-bucket re-entry with existing tokens', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      limit: 5,
+      windowMs: 60_000
+    }
+
+    const first = store.consume('key', opts)
+    const second = store.consume('key', opts)
+
+    expect(first.allowed).toBe(true)
+    expect(first.remaining).toBe(4)
+    expect(second.allowed).toBe(true)
+    expect(second.remaining).toBe(3)
+  })
+
+  it('token-bucket eviction when maxKeys reached', () => {
+    const store = new MemoryRateLimitStore({ maxKeys: 2 })
+    const fixedOpts = {
+      algorithm: 'fixed-window' as const,
+      limit: 10,
+      windowMs: 60_000
+    }
+    const bucketOpts = {
+      algorithm: 'token-bucket' as const,
+      limit: 10,
+      windowMs: 60_000
+    }
+
+    store.consume('fixed-1', fixedOpts)
+    store.consume('fixed-2', fixedOpts)
+
+    const result = store.consume('bucket-1', bucketOpts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('throttler with default options', async () => {
+    const app = hyperin()
+
+    app.use(throttler())
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('getHeaderValue handles array header', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      windowMs: 60000,
+      limit: 10
+    }
+
+    store.consume('key1', opts)
+    const result = store.consume('key1', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('token bucket cleanup evicts idle entries', async () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 1,
+      limit: 5
+    }
+
+    store.consume('key1', opts)
+    store.consume('key2', opts)
+
+    // Force cleanup to run by consuming past limit
+    for (let i = 0; i < 6; i++) {
+      store.consume('key1', opts)
+    }
+
+    const result = store.consume('key3', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('token bucket decrement with non-existent key', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60000,
+      limit: 5
+    }
+
+    // Should not throw
+    store.decrement('nonexistent', opts)
+  })
+
+  it('fixed window decrement with non-existent key', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      windowMs: 60000,
+      limit: 5
+    }
+
+    // Should not throw
+    store.decrement('nonexistent', opts)
+  })
+
+  it('resolveKey falls back to request.ipAddress', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60000
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('resolveKey uses keyHeader', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60000,
+        keyHeader: 'x-forwarded-for'
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app)
+      .get('/test')
+      .set('x-forwarded-for', '1.2.3.4')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('token bucket refill-like cleanup removes full buckets', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 1,
+      limit: 5
+    }
+
+    store.consume('key1', opts)
+    // Wait for token bucket to be fully refilled (past 2x window)
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        // Trigger cleanup
+        for (let i = 0; i < 6; i++) {
+          store.consume('key2', opts)
+        }
+        const result = store.consume('key1', opts)
+        expect(result.allowed).toBe(true)
+        resolve()
+      }, 10)
+    })
   })
 })

@@ -1,4 +1,5 @@
 import type { Middleware } from '#/types'
+import { appendVary } from '#/utils/vary'
 
 type CorsOriginResolverResult = string | string[] | RegExp | boolean | undefined
 
@@ -43,22 +44,6 @@ const DEFAULT_CORS: Required<CorsOptions> = {
   maxAge: 0,
   preflightContinue: false,
   optionsSuccessStatus: 204
-}
-
-function appendVary(
-  current: number | string | string[] | readonly string[] | undefined,
-  value: string
-): string {
-  if (current === undefined) return value
-
-  const source = Array.isArray(current) ? current.join(', ') : String(current)
-  const normalizedValue = value.toLowerCase()
-
-  for (const part of source.split(',')) {
-    if (part.trim().toLowerCase() === normalizedValue) return source
-  }
-
-  return `${source}, ${value}`
 }
 
 // Normalize string|string[] to string

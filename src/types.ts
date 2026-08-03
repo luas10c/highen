@@ -19,6 +19,8 @@ import type {
 } from './openapi'
 import type { Response } from './response'
 
+export type MaybePromise<T> = T | Promise<T>
+
 export type NextFunction = (error?: Error) => void | Promise<void>
 
 export type HandlerReturn

@@ -65,7 +65,19 @@ export function timeout(options: TimeoutOptions = {}): Middleware {
       response.setHeader('Connection', 'close')
 
       if (options.onTimeout) {
-        await options.onTimeout(request, response)
+        try {
+          await options.onTimeout(request, response)
+        } catch {
+          if (!response.sent && !response.writableEnded) {
+            response.status(statusCode)
+
+            if (typeof message === 'string') {
+              response.text(message)
+            } else {
+              response.json(message)
+            }
+          }
+        }
         return
       }
 

@@ -126,4 +126,135 @@ describe('timeout middleware', () => {
     expect(response.status).toBe(408)
     expect(response.body).toEqual({ error: 'Request Timeout' })
   })
+
+  it('skip predicate bypasses timeout', async () => {
+    const app = hyperin()
+
+    app.use(
+      timeout({
+        delay: 20,
+        skip: (req) => req.path === '/fast'
+      })
+    )
+    app.get('/fast', async () => {
+      await setTimeout(50)
+      return 'ok'
+    })
+
+    const response: Response = await request(app).get('/fast')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('ok')
+  })
+
+  it('string message is sent as text', async () => {
+    const app = hyperin()
+
+    app.use(
+      timeout({
+        delay: 20,
+        message: 'Request timed out'
+      })
+    )
+    app.get('/slow', async () => {
+      await setTimeout(50)
+      return 'late'
+    })
+
+    const response: Response = await request(app).get('/slow')
+
+    expect(response.status).toBe(408)
+    expect(response.text).toBe('Request timed out')
+    expect(response.headers['content-type']).toContain('text/plain')
+  })
+
+  it('uses default options when none provided', async () => {
+    const app = hyperin()
+
+    app.use(timeout())
+    app.get('/slow', async () => {
+      await setTimeout(50)
+      return 'late'
+    })
+
+    const response: Response = await request(app).get('/slow')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('late')
+  })
+
+  it('does not timeout when response finishes before timer', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 50 }))
+    app.get('/fast', async () => {
+      return 'done'
+    })
+
+    const response: Response = await request(app).get('/fast')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('done')
+  })
+
+  it('clears timer when response already sent', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 100 }))
+    app.get('/fast-response', ({ response }) => {
+      response.status(200).text('ok')
+    })
+
+    const response: Response = await request(app).get('/fast-response')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('ok')
+  })
+
+  it('falls back to default response when onTimeout callback throws', async () => {
+    const app = hyperin()
+
+    app.use(
+      timeout({
+        delay: 20,
+        statusCode: 408,
+        message: { error: 'Request Timeout' },
+        onTimeout: () => {
+          throw new Error('onTimeout failed')
+        }
+      })
+    )
+    app.get('/slow', async () => {
+      await setTimeout(50)
+      return 'late'
+    })
+
+    const response: Response = await request(app).get('/slow')
+
+    expect(response.status).toBe(408)
+    expect(response.body).toEqual({ error: 'Request Timeout' })
+  })
+
+  it('falls back to string message when onTimeout throws with string message', async () => {
+    const app = hyperin()
+
+    app.use(
+      timeout({
+        delay: 20,
+        message: 'Timed out',
+        onTimeout: () => {
+          throw new Error('callback failed')
+        }
+      })
+    )
+    app.get('/slow', async () => {
+      await setTimeout(50)
+      return 'late'
+    })
+
+    const response: Response = await request(app).get('/slow')
+
+    expect(response.status).toBe(408)
+    expect(response.text).toBe('Timed out')
+  })
 })

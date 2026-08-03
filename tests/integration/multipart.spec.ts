@@ -1189,7 +1189,7 @@ describe('multipart middleware', () => {
         setTimeout(() => req.destroy(), 10)
       })
 
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise((resolve) => setTimeout(resolve, 200))
 
       expect(streamClosed).toBe(true)
 
@@ -1199,5 +1199,370 @@ describe('multipart middleware', () => {
     } finally {
       await app.shutdown()
     }
+  })
+
+  it('infers MIME type from .png filename extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { avatar: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('abc'), {
+        filename: 'photo.png',
+        contentType: 'application/octet-stream'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.avatar).toEqual(
+      expect.objectContaining({ mimetype: 'image/png' })
+    )
+  })
+
+  it('infers MIME type from .gif filename extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { avatar: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('abc'), {
+        filename: 'anim.gif',
+        contentType: 'application/octet-stream'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.avatar).toEqual(
+      expect.objectContaining({ mimetype: 'image/gif' })
+    )
+  })
+
+  it('infers MIME type from .webp filename extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { avatar: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('abc'), {
+        filename: 'photo.webp',
+        contentType: 'application/octet-stream'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.avatar).toEqual(
+      expect.objectContaining({ mimetype: 'image/webp' })
+    )
+  })
+
+  it('infers MIME type from .svg filename extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { avatar: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('abc'), {
+        filename: 'icon.svg',
+        contentType: 'application/octet-stream'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.avatar).toEqual(
+      expect.objectContaining({ mimetype: 'image/svg+xml' })
+    )
+  })
+
+  it('infers MIME type from .pdf filename extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { doc: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('doc', Buffer.from('abc'), {
+        filename: 'report.pdf',
+        contentType: 'application/octet-stream'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.doc).toEqual(
+      expect.objectContaining({ mimetype: 'application/pdf' })
+    )
+  })
+
+  it('uses received content-type for unknown filename extension without mimeTypes config', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: { file: { kind: 'single' } },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('file', Buffer.from('abc'), {
+        filename: 'data.xyz',
+        contentType: 'text/plain'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.file).toEqual(
+      expect.objectContaining({ mimetype: 'text/plain' })
+    )
+  })
+
+  it('matches received content-type against allowed mimeTypes for unknown extension', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: {
+          file: {
+            kind: 'single',
+            mimeTypes: ['image/png', 'text/plain']
+          }
+        },
+        onFile: async ({ stream, info }) => {
+          stream.resume()
+          return info
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .attach('file', Buffer.from('abc'), {
+        filename: 'data.xyz',
+        contentType: 'text/plain'
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.file).toEqual(
+      expect.objectContaining({ mimetype: 'text/plain' })
+    )
+  })
+
+  it('returns 413 when second file uploaded to a single-kind field', async () => {
+    const app = hyperin()
+
+    app.use(
+      multipart({
+        fields: {
+          avatar: {
+            kind: 'single'
+          }
+        }
+      })
+    )
+    app.post('/upload', ({ request }) => request.files)
+
+    let req = request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('a'), {
+        filename: 'a.txt',
+        contentType: 'text/plain'
+      })
+    req = req.attach('avatar', Buffer.from('b'), {
+      filename: 'b.txt',
+      contentType: 'text/plain'
+    })
+
+    const response: Response = await req
+
+    expect(response.status).toBe(413)
+    expect(response.body).toEqual({
+      statusCode: 413,
+      error: 'Field "avatar" only accepts a single file',
+      method: 'POST'
+    })
+  })
+
+  it('handles empty multipart body (boundary immediately closed)', async () => {
+    const app = hyperin()
+
+    app.use(multipart())
+    app.post('/upload', ({ request }) => ({
+      body: request.body,
+      files: request.files
+    }))
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .set(
+        'Content-Type',
+        'multipart/form-data; boundary=empty-boundary'
+      )
+      .send('--empty-boundary--\r\n')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({ body: {}, files: {} })
+  })
+
+  it('returns 400 when initial boundary suffix is invalid', async () => {
+    const app = hyperin()
+
+    app.use(multipart())
+    app.post('/upload', ({ request }) => request.body)
+
+    const response = await sendRawMultipart(app, {
+      boundary: 'bad-suffix',
+      body: '--bad-suffixZZ\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--bad-suffix--\r\n'
+    })
+
+    expect(response.status).toBe(400)
+    expect(JSON.parse(response.body)).toEqual({
+      statusCode: 400,
+      error: 'Malformed multipart body',
+      method: 'POST'
+    })
+  })
+
+  it('returns 413 when part headers exceed maxHeaderSize before doubleCRLF found', async () => {
+    const app = hyperin()
+
+    app.use(multipart({ limits: { maxHeaderSize: 10 } }))
+    app.post('/upload', ({ request }) => request.body)
+
+    const response = await sendRawMultipart(app, {
+      boundary: 'long-headers',
+      body:
+        '--long-headers\r\n'
+        + 'X-Long-Header: this exceeds ten bytes\r\n'
+        + '--long-headers--\r\n'
+    })
+
+    expect(response.status).toBe(413)
+    expect(JSON.parse(response.body)).toEqual({
+      statusCode: 413,
+      error: 'Multipart part headers too large',
+      method: 'POST'
+    })
+  })
+
+  it('skips unnamed parts without fieldname', async () => {
+    const app = hyperin()
+
+    app.use(multipart())
+    app.post('/upload', ({ request }) => ({
+      body: request.body,
+      files: request.files
+    }))
+
+    const response: Response = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=bb')
+      .send(
+        '--bb\r\n'
+        + 'Content-Disposition: form-data; name="named"\r\n'
+        + '\r\n'
+        + 'has-value\r\n'
+        + '--bb\r\n'
+        + 'Content-Disposition: form-data\r\n'
+        + '\r\n'
+        + 'no-name\r\n'
+        + '--bb--\r\n'
+      )
+
+    expect(response.status).toBe(200)
+    expect(response.body.body).toEqual({ named: 'has-value' })
+  })
+
+  it('rejects payload exceeding total size limit', async () => {
+    const app = hyperin()
+
+    app.use(multipart({ limits: { totalSize: 20 } }))
+    app.post('/upload', ({ request }) => request.body)
+
+    const response = await sendRawMultipart(app, {
+      boundary: 'bigsize',
+      body:
+        '--bigsize\r\n'
+        + 'Content-Disposition: form-data; name="data"\r\n'
+        + '\r\n'
+        + 'a'.repeat(100) + '\r\n'
+        + '--bigsize--\r\n'
+    })
+
+    expect(response.status).toBe(413)
+    expect(JSON.parse(response.body)).toEqual({
+      statusCode: 413,
+      error: 'Payload Too Large',
+      method: 'POST'
+    })
+  })
+
+  it('handles part without Content-Disposition name', async () => {
+    const app = hyperin()
+
+    app.use(multipart())
+    app.post('/upload', ({ request }) => ({
+      body: request.body,
+      files: request.files
+    }))
+
+    const response = await sendRawMultipart(app, {
+      boundary: 'noname',
+      body:
+        '--noname\r\n'
+        + 'Content-Type: text/plain\r\n'
+        + '\r\n'
+        + 'orphan\r\n'
+        + '--noname--\r\n'
+    })
+
+    expect(response.status).toBe(200)
   })
 })

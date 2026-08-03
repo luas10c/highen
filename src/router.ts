@@ -128,6 +128,9 @@ function isErrorMiddleware(fn: Handler | ErrorMiddleware): boolean {
   const cached = errorMwCache.get(fn)
   if (cached !== undefined) return cached
 
+  // Fallback: detect error middleware by source code introspection.
+  // This is fragile with minification but provides backward compatibility.
+  // Prefer using ERROR_MIDDLEWARE_SYMBOL for reliable detection.
   const src = getSourceScanWindow(fn)
   if (!src.includes('error')) {
     errorMwCache.set(fn, false)

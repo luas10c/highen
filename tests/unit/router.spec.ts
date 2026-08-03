@@ -258,4 +258,54 @@ describe('RadixRouter', () => {
     expect(router.errorMiddlewares).toHaveLength(0)
     expect(router.middlewaresList).toEqual([middleware])
   })
+
+  it('detects error middleware by symbol stamp', () => {
+    const router = new RadixRouter()
+    const fn: Handler = ({ next }) => next()
+    ;(fn as unknown as Record<symbol, boolean>)[
+      Symbol.for('hyperin.errorMiddleware')
+    ] = true
+
+    router.use(fn)
+
+    expect(router.errorMiddlewares).toHaveLength(1)
+    expect(router.middlewaresList).toHaveLength(0)
+  })
+
+  it('returns null when no middlewares and no route matches', () => {
+    const router = new RadixRouter()
+    const handler: Handler = () => undefined
+
+    router.add('GET', '/users/:id', [handler])
+
+    const match = router.match('GET', '/nonexistent')
+
+    expect(match).toBeNull()
+  })
+
+  it('wildcard route strips trailing slashes from URL', () => {
+    const router = new RadixRouter()
+    const handler: Handler = () => undefined
+
+    router.add('GET', '/files/*', [handler])
+
+    const match = router.match('GET', '/files/sub/path/')
+
+    expect(match).not.toBeNull()
+    expect(match?.matched).toBe(true)
+    expect(match?.handlers).toEqual([handler])
+  })
+
+  it('non-error middleware caches as false', () => {
+    const router = new RadixRouter()
+    const handler: Handler = () => undefined
+
+    router.add('GET', '/test', [handler])
+
+    const match = router.match('GET', '/test')
+    expect(match?.handlers).toEqual([handler])
+
+    const match2 = router.match('GET', '/test')
+    expect(match2?.handlers).toEqual([handler])
+  })
 })

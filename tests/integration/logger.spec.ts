@@ -78,4 +78,38 @@ describe('logger', () => {
       writeSpy.mockRestore()
     }
   })
+
+  it('calls onError when a transport throws', async () => {
+    const onError = jest.fn()
+    const logger = createLogger({
+      level: 'info',
+      onError,
+      transports: [
+        async () => {
+          throw new Error('transport failed')
+        }
+      ]
+    })
+
+    logger.info('trigger error')
+
+    await new Promise((resolve) => setTimeout(resolve, 10))
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'transport failed' }),
+      expect.objectContaining({ level: 'info', message: 'trigger error' })
+    )
+  })
+
+  it('creates logger with default options when no arguments provided', () => {
+    const writeSpy = jest.spyOn(process.stdout, 'write').mockReturnValue(true)
+    try {
+      const logger = createLogger()
+      logger.info('default options')
+      expect(writeSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      writeSpy.mockRestore()
+    }
+  })
 })

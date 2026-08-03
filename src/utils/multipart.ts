@@ -8,6 +8,7 @@ import type {
   MultipartOptions
 } from '#/middleware/multipart'
 import type { Request } from '#/request'
+import { isUnsafePropertyKey } from '#/utils/sanitize'
 
 type ParsedResult = {
   fields: Record<string, string>
@@ -16,10 +17,6 @@ type ParsedResult = {
 
 const CRLF = '\r\n'
 const DOUBLE_CRLF = '\r\n\r\n'
-
-function isUnsafePropertyKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype'
-}
 
 function parseHeaders(raw: string): Record<string, string> {
   const headers: Record<string, string> = {}
@@ -46,11 +43,15 @@ function parseHeaders(raw: string): Record<string, string> {
   return headers
 }
 
+const NAME_REGEX = /name="([^"]*)"/i
+const FILENAME_REGEX = /filename="([^"]*)"/i
+const FILENAME_BARE_REGEX = /filename=([^;]+)/i
+
 function extractParam(header: string, param: string): string | null {
-  const regex = new RegExp(`${param}="([^"]*)"`, 'i')
+  const regex = param === 'filename' ? FILENAME_REGEX : NAME_REGEX
   const match = header.match(regex)
   if (!match && param === 'filename') {
-    const bare = header.match(/filename=([^;]+)/i)
+    const bare = header.match(FILENAME_BARE_REGEX)
     return bare ? bare[1].trim() : null
   }
   return match ? match[1] : null

@@ -1,4 +1,5 @@
 import type { Application } from './instance'
+import { normalizePath } from '#/utils/guards'
 
 function getOpenAPISlug(url: string): string {
   const pathname = url.split('?')[0]?.split('#')[0] ?? ''
@@ -203,11 +204,6 @@ export interface ScalarOptions {
    * Additional Scalar UI configuration merged into the generated page.
    */
   configuration?: ScalarConfiguration
-}
-
-function normalizePath(path: string | undefined, fallback: string): string {
-  if (!path || path === '') return fallback
-  return path.startsWith('/') ? path : `/${path}`
 }
 
 function serializeScriptValue(value: unknown): string {

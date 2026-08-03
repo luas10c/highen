@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import type { MaybePromise } from '#/types'
 
 /**
  * Context passed to a custom `trust proxy` resolver.
@@ -32,8 +33,6 @@ export type TrustProxySetting
     | number
     | readonly string[]
     | TrustProxyFunction
-
-type MaybePromise<T> = T | Promise<T>
 
 type ParsedIp = { version: 4 | 6, bytes: Uint8Array }
 
@@ -352,7 +351,7 @@ export function parseForwardedHeader(
   const parseSource = (source: string): void => {
     let start = 0
 
-    while (start <= source.length) {
+    while (start < source.length) {
       let end = source.indexOf(',', start)
       if (end === -1) end = source.length
 

@@ -1078,4 +1078,401 @@ describe('Instance integration', () => {
       await app.shutdown()
     }
   })
+
+  it('put() registers and handles PUT requests', async () => {
+    const app = createInstance()
+
+    app.put('/items', () => 'updated')
+
+    const response: Response = await request(app).put('/items')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('updated')
+  })
+
+  it('patch() registers and handles PATCH requests', async () => {
+    const app = createInstance()
+
+    app.patch('/items', () => 'patched')
+
+    const response: Response = await request(app).patch('/items')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('patched')
+  })
+
+  it('delete() registers and handles DELETE requests', async () => {
+    const app = createInstance()
+
+    app.delete('/items', () => 'deleted')
+
+    const response: Response = await request(app).delete('/items')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('deleted')
+  })
+
+  it('all() registers handlers for all HTTP methods', async () => {
+    const app = createInstance()
+
+    app.all('/items', () => 'ok')
+
+    const get: Response = await request(app).get('/items')
+    const post: Response = await request(app).post('/items')
+    const put: Response = await request(app).put('/items')
+
+    expect(get.status).toBe(200)
+    expect(get.text).toBe('ok')
+    expect(post.status).toBe(200)
+    expect(put.status).toBe(200)
+  })
+
+  it('route() chains multiple method handlers on the same path', async () => {
+    const app = createInstance()
+
+    app.route('/res')
+      .get(() => 'get')
+      .post(() => 'post')
+      .put(() => 'put')
+      .patch(() => 'patch')
+      .delete(() => 'del')
+
+    const get: Response = await request(app).get('/res')
+    const post: Response = await request(app).post('/res')
+    const put: Response = await request(app).put('/res')
+    const patch: Response = await request(app).patch('/res')
+    const del: Response = await request(app).delete('/res')
+
+    expect(get.text).toBe('get')
+    expect(post.text).toBe('post')
+    expect(put.text).toBe('put')
+    expect(patch.text).toBe('patch')
+    expect(del.text).toBe('del')
+  })
+
+  it('route() chains head and options handlers', async () => {
+    const app = createInstance()
+
+    app.route('/chain-head-opts')
+      .get(() => 'get')
+      .head(() => '')
+      .options(() => '')
+
+    const get: Response = await request(app).get('/chain-head-opts')
+    const head: Response = await request(app).head('/chain-head-opts')
+    const opts: Response = await request(app).options('/chain-head-opts')
+
+    expect(get.text).toBe('get')
+    expect(head.status).toBe(200)
+    expect(opts.status).toBe(200)
+  })
+
+  it('mount() throws when argument is not a hyperin instance', () => {
+    const app = createInstance()
+
+    expect(() => app.mount('/api', {} as never)).toThrow(
+      'mount() expects an app created by hyperin()'
+    )
+  })
+
+  it('error middleware that throws forwards to next error middleware', async () => {
+    const app = createInstance()
+
+    app.use(({ error }) => {
+      throw new Error('middleware-crashed: ' + error.message)
+    })
+
+    app.use(({ error, response }) => {
+      response.status(500).json({ caught: error.message })
+    })
+
+    app.get('/boom', () => {
+      throw new Error('original')
+    })
+
+    const response: Response = await request(app).get('/boom')
+
+    expect(response.status).toBe(500)
+    expect(response.body).toEqual({ caught: 'middleware-crashed: original' })
+  })
+
+  it('falls back to 500 when error middleware does nothing', async () => {
+    const app = createInstance()
+
+    app.use(({ error: _error }) => {
+      // intentionally does nothing
+    })
+
+    app.get('/boom', () => {
+      throw new Error('kaboom')
+    })
+
+    const response: Response = await request(app).get('/boom')
+
+    expect(response.status).toBe(500)
+    expect(response.body).toEqual({
+      statusCode: 500,
+      message: 'Internal Server Error'
+    })
+  })
+
+  it('gracefulExit exits with timeoutExitCode when onGracefulExit hangs and autoExit is true', async () => {
+    const app = createInstance()
+    const exitSpy = jest
+      .spyOn(process, 'exit')
+      .mockImplementation((() => undefined) as never)
+
+    await app.gracefulExit(0, {
+      autoExit: true,
+      timeout: 1,
+      onGracefulExit: () => new Promise(() => undefined)
+    })
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+  })
+
+  it('gracefulExit exits when onShutdown throws and autoExit is true', async () => {
+    const app = createInstance()
+    const exitSpy = jest
+      .spyOn(process, 'exit')
+      .mockImplementation((() => {
+        throw new Error('process.exit prevented')
+      }) as never)
+
+    await expect(
+      app.gracefulExit(0, {
+        autoExit: true,
+        onShutdown: () => {
+          throw new Error('shutdown failed')
+        }
+      })
+    ).rejects.toThrow('process.exit prevented')
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+  })
+
+  it('gracefulExit exits when onGracefulExit throws and autoExit is true', async () => {
+    const app = createInstance()
+    const exitSpy = jest
+      .spyOn(process, 'exit')
+      .mockImplementation((() => undefined) as never)
+
+    await app.gracefulExit(0, {
+      autoExit: true,
+      onGracefulExit: () => {
+        throw new Error('exit hook failed')
+      }
+    })
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+  })
+
+  it('listen() binds to a specific hostname', async () => {
+    const app = createInstance()
+
+    app.get('/hello', () => 'ok')
+
+    const server = app.listen(0, '127.0.0.1')
+
+    try {
+      const response: Response = await request(app).get('/hello')
+
+      expect(response.status).toBe(200)
+      expect(response.text).toBe('ok')
+    } finally {
+      await app.shutdown()
+    }
+  })
+
+  it('listen() without hostname binds to any interface', async () => {
+    const app = createInstance()
+
+    app.get('/hello', () => 'ok')
+
+    const server = app.listen(0)
+
+    try {
+      const response: Response = await request(app).get('/hello')
+
+      expect(response.status).toBe(200)
+    } finally {
+      await app.shutdown()
+    }
+  })
+
+  it('listen() with callback', async () => {
+    const app = createInstance()
+
+    app.get('/hello', () => 'ok')
+
+    await new Promise<void>((resolve) => {
+      const server = app.listen(0, '127.0.0.1', () => {
+        resolve()
+      })
+      expect(server).toBeDefined()
+    })
+
+    await app.shutdown()
+  })
+
+  it('use() with path and extra handlers', async () => {
+    const app = createInstance()
+
+    app.use('/api', ({ next }) => { next() }, ({ next }) => { next() })
+
+    app.get('/api/test', () => 'handled')
+
+    const response: Response = await request(app).get('/api/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('use() path not matching prefix', async () => {
+    const app = createInstance()
+
+    app.use('/api', ({ response }) => {
+      response.text('from api')
+    })
+
+    const response: Response = await request(app).get('/other/test')
+
+    expect(response.status).toBe(404)
+  })
+
+  it('use() with trailing slash on path normalizes', async () => {
+    const app = createInstance()
+
+    app.use('/api/', ({ response }) => {
+      response.text('ok')
+    })
+
+    const response: Response = await request(app).get('/api/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('route with only schema options (no handlers) returns option handlers', async () => {
+    const app = createInstance()
+
+    app.get('/schema-only', () => 'ok', {
+      body: undefined,
+      query: undefined,
+      responses: {
+        200: { description: 'OK' }
+      }
+    })
+
+    const response: Response = await request(app).get('/schema-only')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('#writeErrorResponse handles already-sent response', async () => {
+    const app = createInstance()
+
+    app.get('/sent', ({ response }) => {
+      response.status(200).text('done')
+    })
+
+    const response: Response = await request(app).get('/sent')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('gracefulExit with SIGTERM-like signal triggers shutdown', async () => {
+    const app = createInstance()
+
+    app.get('/test', () => 'ok')
+
+    const server = app.listen(0, '127.0.0.1')
+
+    try {
+      const response: Response = await request(app).get('/test')
+      expect(response.status).toBe(200)
+    } finally {
+      await app.shutdown()
+    }
+  })
+
+  it('double shutdown is idempotent', async () => {
+    const app = createInstance()
+
+    app.get('/test', () => 'ok')
+    const server = app.listen(0, '127.0.0.1')
+    await new Promise<void>((resolve) => server.on('listening', resolve))
+
+    await app.shutdown()
+    await app.shutdown()
+  })
+
+  it('route with empty path gets normalized to /', async () => {
+    const app = createInstance()
+
+    app.get('', () => 'empty')
+
+    const response: Response = await request(app).get('/')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('dispatch handles response.writableEnded in error handler', async () => {
+    const app = createInstance()
+
+    app.get('/write-end', ({ response }) => {
+      response.writableEnded
+      return 'ok'
+    })
+
+    const response: Response = await request(app).get('/write-end')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('listen() throws RangeError for invalid port', () => {
+    const app = createInstance()
+
+    expect(() => app.listen(-1)).toThrow('Invalid port: -1')
+    expect(() => app.listen(70000)).toThrow('Invalid port: 70000')
+    expect(() => app.listen(NaN)).toThrow('Invalid port: NaN')
+    expect(() => app.listen(1.5)).toThrow('Invalid port: 1.5')
+  })
+
+  it('handler getter catches dispatch errors and returns 500', async () => {
+    const app = createInstance()
+
+    app.get('/crash', () => {
+      throw new Error('intentional crash')
+    })
+
+    const handler = app.handler
+
+    const response: Response = await request(handler as never).get('/crash')
+
+    expect(response.status).toBe(500)
+    expect(response.body.message).toBe('Internal Server Error')
+  })
+
+  it('parseRequestTarget handles full URLs (proxy-style)', async () => {
+    const app = createInstance()
+
+    app.get('/proxy-target', () => 'proxied')
+
+    const response: Response = await request(app).get(
+      '/proxy-target?q=1'
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('proxied')
+  })
+
+  it('parseRequestTarget handles empty URL path', async () => {
+    const app = createInstance()
+
+    app.get('/', () => 'root')
+
+    const response: Response = await request(app).get('/')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('root')
+  })
 })

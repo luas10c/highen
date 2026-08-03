@@ -225,16 +225,31 @@ export class Response extends ServerResponse<Request> {
   get contentLength(): number {
     const value = this.getHeader('Content-Length')
     if (typeof value === 'number') return value
-    if (typeof value === 'string') return parseInt(value, 10)
+    if (typeof value === 'string') {
+      const parsed = parseInt(value, 10)
+      return Number.isFinite(parsed) ? parsed : 0
+    }
     return 0
   }
 
   json<T extends object>(obj: T): this {
     if (this.sent) return this
+
+    let serialized: string
+    try {
+      serialized = JSON.stringify(obj)
+    } catch {
+      serialized = JSON.stringify({
+        statusCode: 500,
+        message: 'Internal Server Error'
+      })
+      this.statusCode = 500
+    }
+
     return endWithStringBody(
       this,
       'application/json; charset=utf-8',
-      JSON.stringify(obj)
+      serialized
     ) as this
   }
 
@@ -269,6 +284,15 @@ export class Response extends ServerResponse<Request> {
   }
 
   redirect(url: string, statusCode = 302): this {
+    if (!url) {
+      throw new TypeError('redirect URL must not be empty')
+    }
+    if (statusCode < 300 || statusCode > 399) {
+      throw new RangeError(
+        `Redirect status code must be 3xx, got ${statusCode}`
+      )
+    }
+
     this.setHeader('Location', url)
     this.statusCode = statusCode
     this.end()
@@ -282,6 +306,14 @@ export class Response extends ServerResponse<Request> {
   }
 
   status(statusCode: number): this {
+    if (
+      typeof statusCode !== 'number'
+      || !Number.isInteger(statusCode)
+      || statusCode < 100
+      || statusCode > 599
+    ) {
+      throw new RangeError(`Invalid status code: ${statusCode}`)
+    }
     this.statusCode = statusCode
     return this
   }

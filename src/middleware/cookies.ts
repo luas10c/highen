@@ -1,10 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 import type { Middleware } from '#/types'
-
-function isUnsafePropertyKey(key: string): boolean {
-  return key === '__proto__' || key === 'constructor' || key === 'prototype'
-}
+import { isUnsafePropertyKey } from '#/utils/sanitize'
 
 export interface CookiesOptions {
   /**

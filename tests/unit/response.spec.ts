@@ -116,4 +116,192 @@ describe('Response', () => {
       '<svg xmlns="http://www.w3.org/2000/svg"></svg>'
     )
   })
+
+  it('send(Buffer) on 204 calls end without body', () => {
+    const { response, end } = createResponse()
+    response.statusCode = 204
+
+    response.send(Buffer.from('data'))
+
+    expect(end).toHaveBeenCalled()
+    expect(end).not.toHaveBeenCalledWith(Buffer.from('data'))
+  })
+
+  it('contentLength returns parsed value from string header', () => {
+    const { response } = createResponse()
+    response.setHeader('Content-Length', '42')
+
+    expect(response.contentLength).toBe(42)
+  })
+
+  it('contentLength returns parsed value from number header', () => {
+    const { response } = createResponse()
+    response.setHeader('Content-Length', 100)
+
+    expect(response.contentLength).toBe(100)
+  })
+
+  it('contentLength returns 0 when not set', () => {
+    const { response } = createResponse()
+
+    expect(response.contentLength).toBe(0)
+  })
+
+  it('cookie accepts valid domain', () => {
+    const { response } = createResponse()
+
+    response.cookie('session', 'abc', { domain: '.example.com' })
+
+    expect(response.getHeader('Set-Cookie')).toBe(
+      'session=abc; Path=/; Domain=.example.com'
+    )
+  })
+
+  it('cookie throws for invalid sameSite value', () => {
+    const { response } = createResponse()
+
+    expect(() => {
+      response.cookie('session', 'abc', {
+        sameSite: 'Invalid' as 'lax'
+      })
+    }).toThrow('Invalid cookie sameSite value')
+  })
+
+  it('contentLength returns 0 for non-numeric string header', () => {
+    const { response } = createResponse()
+    response.setHeader('Content-Length', 'not-a-number')
+
+    expect(response.contentLength).toBe(0)
+  })
+
+  it('json handles circular references gracefully', () => {
+    const { response, end } = createResponse()
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+
+    response.json(circular)
+
+    expect(response.statusCode).toBe(500)
+    expect(response.getHeader('Content-Type')).toBe(
+      'application/json; charset=utf-8'
+    )
+    const body = JSON.parse(end.mock.calls[0][0] as string)
+    expect(body).toEqual({
+      statusCode: 500,
+      message: 'Internal Server Error'
+    })
+  })
+
+  it('redirect throws TypeError for empty URL', () => {
+    const { response } = createResponse()
+
+    expect(() => {
+      response.redirect('')
+    }).toThrow('redirect URL must not be empty')
+  })
+
+  it('redirect throws RangeError for non-3xx status code', () => {
+    const { response } = createResponse()
+
+    expect(() => {
+      response.redirect('/foo', 200)
+    }).toThrow('Redirect status code must be 3xx, got 200')
+
+    expect(() => {
+      response.redirect('/foo', 500)
+    }).toThrow('Redirect status code must be 3xx, got 500')
+  })
+
+  it('redirect accepts valid 3xx status codes', () => {
+    const { response, end } = createResponse()
+
+    response.redirect('/new-location', 301)
+
+    expect(response.statusCode).toBe(301)
+    expect(response.getHeader('Location')).toBe('/new-location')
+    expect(end).toHaveBeenCalled()
+  })
+
+  it('status throws RangeError for invalid status codes', () => {
+    const { response } = createResponse()
+
+    expect(() => response.status(99)).toThrow('Invalid status code: 99')
+    expect(() => response.status(600)).toThrow('Invalid status code: 600')
+    expect(() => response.status(-1)).toThrow('Invalid status code: -1')
+    expect(() => response.status(NaN)).toThrow('Invalid status code: NaN')
+    expect(() => response.status(1.5)).toThrow('Invalid status code: 1.5')
+  })
+
+  it('status accepts valid HTTP status codes', () => {
+    const { response } = createResponse()
+
+    response.status(200)
+    expect(response.statusCode).toBe(200)
+
+    response.status(404)
+    expect(response.statusCode).toBe(404)
+
+    response.status(500)
+    expect(response.statusCode).toBe(500)
+  })
+
+  it('text() ignores writes after response was sent', () => {
+    const { response, end } = createResponse()
+
+    response.send('first')
+    response.text('second')
+
+    expect(end).toHaveBeenCalledTimes(1)
+    expect(end).toHaveBeenCalledWith('first')
+  })
+
+  it('html() ignores writes after response was sent', () => {
+    const { response, end } = createResponse()
+
+    response.send('first')
+    response.html('<p>second</p>')
+
+    expect(end).toHaveBeenCalledTimes(1)
+    expect(end).toHaveBeenCalledWith('first')
+  })
+
+  it('send() with null/undefined calls end() with no body', () => {
+    const { response, end } = createResponse()
+
+    response.send(null)
+
+    expect(end).toHaveBeenCalledTimes(1)
+    expect(end).toHaveBeenCalledWith()
+  })
+
+  it('send() with Buffer sets application/octet-stream', () => {
+    const { response, end } = createResponse()
+    const buf = Buffer.from('binary data')
+
+    response.send(buf)
+
+    expect(response.getHeader('Content-Type')).toBe('application/octet-stream')
+    expect(end).toHaveBeenCalledWith(buf)
+  })
+
+  it('cookie() accepts tuple form [name, value, options]', () => {
+    const { response } = createResponse()
+
+    response.cookie(['session', 'abc', { path: '/api', httpOnly: true }])
+
+    expect(response.getHeader('Set-Cookie')).toBe(
+      'session=abc; Path=/api; HttpOnly'
+    )
+  })
+
+  it('clearCookie sets expiry to epoch', () => {
+    const { response } = createResponse()
+
+    response.clearCookie('token')
+
+    expect(response.getHeader('Set-Cookie')).toContain('Max-Age=0')
+    expect(response.getHeader('Set-Cookie')).toContain(
+      'Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    )
+  })
 })
