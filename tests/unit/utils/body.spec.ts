@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import {
   getContentEncoding,
   parseLimit,
+  parseSerializedBufferPayload,
   readBody,
   readDecodedBody
 } from '#/utils/body'
@@ -81,6 +82,68 @@ describe('readBody', () => {
 
     await expect(promise).rejects.toMatchObject({ status: 413 })
   })
+
+  it('preallocates buffer when content-length is within limit', async () => {
+    const stream = createFakeRequest({ 'content-length': '5' })
+    const promise = readBody(stream, 1024)
+
+    stream.push(Buffer.from('hello'))
+    stream.push(null)
+
+    const result = await promise
+    expect(result.toString()).toBe('hello')
+  })
+
+  it('rejects when content-length exceeds limit', async () => {
+    const stream = createFakeRequest({ 'content-length': '2048' })
+    const promise = readBody(stream, 1024)
+
+    await expect(promise).rejects.toMatchObject({ status: 413 })
+  })
+
+  it('handles array content-length header', async () => {
+    const stream = createFakeRequest({ 'content-length': ['5'] })
+    const promise = readBody(stream, 1024)
+
+    stream.push(Buffer.from('hello'))
+    stream.push(null)
+
+    const result = await promise
+    expect(result.toString()).toBe('hello')
+  })
+
+  it('returns null for non-finite content-length', async () => {
+    const stream = createFakeRequest({ 'content-length': 'not-a-number' })
+    const promise = readBody(stream, 1024)
+
+    stream.push(Buffer.from('hello'))
+    stream.push(null)
+
+    const result = await promise
+    expect(result.toString()).toBe('hello')
+  })
+
+  it('returns null for negative content-length', async () => {
+    const stream = createFakeRequest({ 'content-length': '-1' })
+    const promise = readBody(stream, 1024)
+
+    stream.push(Buffer.from('hello'))
+    stream.push(null)
+
+    const result = await promise
+    expect(result.toString()).toBe('hello')
+  })
+
+  it('subarrays preallocated buffer when total < preallocated', async () => {
+    const stream = createFakeRequest({ 'content-length': '10' })
+    const promise = readBody(stream, 1024)
+
+    stream.push(Buffer.from('hello'))
+    stream.push(null)
+
+    const result = await promise
+    expect(result.toString()).toBe('hello')
+  })
 })
 
 describe('getContentEncoding', () => {
@@ -107,6 +170,21 @@ describe('getContentEncoding', () => {
   it('throws for unsupported encoding', () => {
     const req = createFakeRequest({ 'content-encoding': 'zstd' }) as unknown as Request
     expect(() => getContentEncoding(req)).toThrow('Unsupported Content-Encoding')
+  })
+
+  it('returns identity for empty content-encoding', () => {
+    const req = createFakeRequest({ 'content-encoding': '' }) as unknown as Request
+    expect(getContentEncoding(req)).toBe('identity')
+  })
+
+  it('recognizes x-gzip as gzip', () => {
+    const req = createFakeRequest({ 'content-encoding': 'x-gzip' }) as unknown as Request
+    expect(getContentEncoding(req)).toBe('gzip')
+  })
+
+  it('handles array content-encoding header', () => {
+    const req = createFakeRequest({ 'content-encoding': ['gzip'] }) as unknown as Request
+    expect(getContentEncoding(req)).toBe('gzip')
   })
 })
 
@@ -166,5 +244,128 @@ describe('readDecodedBody', () => {
     stream.emit('aborted')
 
     await expect(promise).rejects.toMatchObject({ status: 400 })
+  })
+})
+
+describe('parseSerializedBufferPayload', () => {
+  it('returns null for empty buffer', () => {
+    expect(parseSerializedBufferPayload(Buffer.alloc(0))).toBeNull()
+  })
+
+  it('returns null when first byte is not 0x7b ({)', () => {
+    expect(parseSerializedBufferPayload(Buffer.from('hello'))).toBeNull()
+  })
+
+  it('returns null when JSON has wrong type field', () => {
+    const payload = JSON.stringify({ type: 'Array', data: [1, 2, 3] })
+    expect(parseSerializedBufferPayload(Buffer.from(payload))).toBeNull()
+  })
+
+  it('returns null when data is not an array', () => {
+    const payload = JSON.stringify({ type: 'Buffer', data: 'not-array' })
+    expect(parseSerializedBufferPayload(Buffer.from(payload))).toBeNull()
+  })
+
+  it('returns null when data contains non-integer value', () => {
+    const payload = JSON.stringify({ type: 'Buffer', data: [1.5, 2] })
+    expect(parseSerializedBufferPayload(Buffer.from(payload))).toBeNull()
+  })
+
+  it('returns null when data contains negative value', () => {
+    const payload = JSON.stringify({ type: 'Buffer', data: [-1, 2] })
+    expect(parseSerializedBufferPayload(Buffer.from(payload))).toBeNull()
+  })
+
+  it('returns null when data contains value > 255', () => {
+    const payload = JSON.stringify({ type: 'Buffer', data: [256, 2] })
+    expect(parseSerializedBufferPayload(Buffer.from(payload))).toBeNull()
+  })
+
+  it('returns null when JSON is malformed', () => {
+    expect(parseSerializedBufferPayload(Buffer.from('{invalid'))).toBeNull()
+  })
+
+  it('returns Buffer from valid serialized buffer payload', () => {
+    const buf = Buffer.from([72, 101, 108, 108, 111])
+    const payload = JSON.stringify({ type: 'Buffer', data: Array.from(buf) })
+    const result = parseSerializedBufferPayload(Buffer.from(payload))
+    expect(result).toEqual(buf)
+  })
+
+  it('parseLimit uses bytes when no unit specified', () => {
+    expect(parseLimit('1024')).toBe(1024)
+  })
+
+  it('parseLimit uses default for unrecognized strings', () => {
+    expect(parseLimit('not-a-number')).toBe(1024 * 1024)
+  })
+
+  it('readDecodedBody throws for invalid gzip data', async () => {
+    const payload = Buffer.from('not-valid-gzip-data')
+    const stream = createFakeRequest({
+      'content-length': String(payload.length),
+      'content-encoding': 'gzip'
+    }) as unknown as Request
+    const promise = readDecodedBody(stream, 1024 * 1024)
+
+    stream.push(payload)
+    stream.push(null)
+
+    await expect(promise).rejects.toThrow()
+  })
+
+  it('readDecodedBody throws for invalid deflate data', async () => {
+    const payload = Buffer.from('not-valid-deflate-data')
+    const stream = createFakeRequest({
+      'content-length': String(payload.length),
+      'content-encoding': 'deflate'
+    }) as unknown as Request
+    const promise = readDecodedBody(stream, 1024 * 1024)
+
+    stream.push(payload)
+    stream.push(null)
+
+    await expect(promise).rejects.toThrow()
+  })
+
+  it('readDecodedBody throws for invalid brotli data', async () => {
+    const payload = Buffer.from('not-valid-brotli-data')
+    const stream = createFakeRequest({
+      'content-length': String(payload.length),
+      'content-encoding': 'br'
+    }) as unknown as Request
+    const promise = readDecodedBody(stream, 1024 * 1024)
+
+    stream.push(payload)
+    stream.push(null)
+
+    await expect(promise).rejects.toThrow()
+  })
+
+  it('readDecodedBody throws with status 400 for corrupted gzip data', async () => {
+    const payload = Buffer.from([0x1f, 0x8b, 0xff, 0xff])
+    const stream = createFakeRequest({
+      'content-length': String(payload.length),
+      'content-encoding': 'gzip'
+    }) as unknown as Request
+    const promise = readDecodedBody(stream, 1024 * 1024)
+
+    stream.push(payload)
+    stream.push(null)
+
+    await expect(promise).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('parses content-length with no unit suffix', () => {
+    expect(parseLimit('500')).toBe(500)
+  })
+
+  it('readBody handles string chunks from decoder', async () => {
+    const stream = createFakeRequest()
+    const promise = readBody(stream, 1024)
+    stream.push('hello')
+    stream.push(null)
+    const result = await promise
+    expect(result.toString()).toBe('hello')
   })
 })

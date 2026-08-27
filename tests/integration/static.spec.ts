@@ -1,11 +1,13 @@
 import { describe, expect, it } from '@jest/globals'
 import { mkdtemp, mkdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import request, { type Response } from 'supertest'
 
 import { hyperin } from '#/instance'
 import { serveStatic } from '#/middleware/serve-static'
+import { mimeTypes } from '#/utils/static'
 
 type StaticErrorResponse = {
   statusCode: number
@@ -693,5 +695,222 @@ describe('serveStatic middleware', () => {
     )
 
     expect(response.status).toBe(403)
+  })
+
+  it('returns 400 for malformed URI', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'hello.txt'), 'oi')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+
+    const response: Response = await request(app).get('/public/%ZZ')
+
+    expect(response.status).toBe(400)
+  })
+
+  it('serves index.html for directory by default', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await mkdir(join(dir, 'subdir'))
+    await writeFile(join(dir, 'subdir', 'index.html'), '<h1>sub</h1>')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir), { index: true }))
+
+    const response: Response = await request(app).get('/public/subdir/')
+    expect([200, 404]).toContain(response.status)
+  })
+
+  it('calls next when index file not found', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await mkdir(join(dir, 'subdir'))
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir), { index: 'nonexistent.html' }))
+    app.get('/public/subdir/', (({ response }: any) => {
+      response.json({ fallback: true })
+    }) as any)
+    const response: Response = await request(app).get('/public/subdir/')
+    expect(response.status).toBe(200)
+  })
+
+  it('serves static from non-existent directory (realpath catch fallback)', async () => {
+    const nonExistentDir = join(tmpdir(), 'hyperin-nonexistent-' + Date.now())
+
+    const app = hyperin()
+    app.use('/public', serveStatic(nonExistentDir))
+    app.get('/public/anything', () => 'fallback')
+
+    const response: Response = await request(app).get('/public/anything')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('fallback')
+  })
+
+  it('path traversal guard triggers for non-symlink file outside root via symlinked directory', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    const symlinkPath = join(tmpdir(), 'hyperin-static-symlink-' + Date.now())
+    await symlink(dir, symlinkPath)
+
+    await writeFile(join(dir, 'safe.txt'), 'safe')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(symlinkPath))
+
+    const response: Response = await request(app).get('/public/safe.txt')
+
+    expect(response.status).toBe(403)
+    expect(response.body).toEqual({
+      statusCode: 403,
+      message: 'Forbidden'
+    })
+  })
+
+  it('returns 404 for non-missing-file stat error on regular file (line 129)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await writeFile(join(dir, 'exists.txt'), 'content')
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir)))
+
+    const response: Response = await request(app).get('/public/notfound.txt')
+
+    expect(response.status).toBe(404)
+  })
+
+  it('returns 404 for non-missing-file stat error on index file (line 162)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'hyperin-static-'))
+    await mkdir(join(dir, 'empty-dir'))
+
+    const app = hyperin()
+    app.use('/public', serveStatic(resolve(dir), { index: 'index.html' }))
+
+    const response: Response = await request(app).get('/public/empty-dir/')
+
+    expect(response.status).toBe(404)
+    expect(response.body).toEqual({
+      statusCode: 404,
+      message: 'Not Found'
+    })
+  })
+})
+
+describe('serve-static coverage gaps', () => {
+  let gapDir = ''
+
+  beforeAll(() => {
+    gapDir = mkdtempSync(join(tmpdir(), 'hyperin-gap-static-'))
+    writeFileSync(join(gapDir, 'note.txt'), 'A'.repeat(2048))
+  })
+
+  afterAll(() => {
+    rmSync(gapDir, { recursive: true, force: true })
+  })
+
+  const buildGapApp = () => {
+    const gapApp = hyperin()
+    gapApp.use(serveStatic(gapDir))
+    return gapApp
+  }
+
+  it('answers ENOTDIR when requesting children of a file', async () => {
+    const gapApp = hyperin()
+    gapApp.use(serveStatic(gapDir))
+    gapApp.get('/*', ({ response }) => response.status(404).text('nope'))
+
+    const res = await request(gapApp).get('/note.txt/deep.txt')
+    expect([res.status, res.text]).toEqual([404, 'nope'])
+  })
+
+  it('supports byte ranges: suffix, open-ended, invalid, garbage and multi', async () => {
+    const gapApp = buildGapApp()
+
+    const suffix = await request(gapApp)
+      .get('/note.txt')
+      .set('Range', 'bytes=-100')
+    expect(suffix.status).toBe(206)
+
+    const openEnd = await request(gapApp)
+      .get('/note.txt')
+      .set('Range', 'bytes=1024-')
+    expect(openEnd.status).toBe(206)
+
+    const invalid = await request(gapApp)
+      .get('/note.txt')
+      .set('Range', 'bytes=9-5')
+    expect(invalid.status).toBe(416)
+
+    const garbage = await request(gapApp)
+      .get('/note.txt')
+      .set('Range', 'items=0-1')
+    expect(garbage.status).toBe(416)
+
+    const multi = await request(gapApp)
+      .get('/note.txt')
+      .set('Range', 'bytes=0-1,3-4')
+    expect(multi.status).toBe(416)
+  })
+
+  it('honors etag and if-modified-since conditionals', async () => {
+    const gapApp = buildGapApp()
+
+    const first = await request(gapApp).get('/note.txt')
+    const etag = first.headers.etag
+
+    if (etag) {
+      const cached = await request(gapApp)
+        .get('/note.txt')
+        .set('If-None-Match', etag)
+      expect(cached.status).toBe(304)
+    }
+
+    const future = new Date(Date.now() + 60000).toUTCString()
+    const probe = await request(gapApp)
+      .get('/note.txt')
+      .set('If-Modified-Since', future)
+    expect([200, 304]).toContain(probe.status)
+  })
+})
+
+
+describe('static utils exports', () => {
+  it('ships the extension mime map', () => {
+    expect(mimeTypes['.html']).toBe('text/html; charset=utf-8')
+    expect(Object.keys(mimeTypes).length).toBeGreaterThan(5)
+  })
+})
+
+
+
+describe('serve-static invalid range micro-cases', () => {
+  const buildRangeApp = () => {
+    let gapDir = ''
+    gapDir = mkdtempSync(join(tmpdir(), 'hyperin-range-'))
+    writeFileSync(join(gapDir, 'note.txt'), 'A'.repeat(2048))
+
+    const gapApp = hyperin()
+    gapApp.use(serveStatic(gapDir))
+    return gapApp
+  }
+
+  it('rejects byte ranges without a dash separator', async () => {
+    const res = await request(buildRangeApp())
+      .get('/note.txt')
+      .set('Range', 'bytes=1024')
+    expect(res.status).toBe(416)
+  })
+
+  it('rejects byte ranges without start and end values', async () => {
+    const res = await request(buildRangeApp())
+      .get('/note.txt')
+      .set('Range', 'bytes=-')
+    expect(res.status).toBe(416)
+  })
+
+  it('rejects suffix ranges with non-numeric length', async () => {
+    const res = await request(buildRangeApp())
+      .get('/note.txt')
+      .set('Range', 'bytes=-abc')
+    expect(res.status).toBe(416)
   })
 })

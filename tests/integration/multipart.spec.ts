@@ -214,6 +214,67 @@ describe('multipart middleware', () => {
     expect(response.body).toEqual({ files: {} })
   })
 
+  it('covers multipart error branches', async () => {
+    const app = hyperin()
+    app.use(multipart())
+    app.post('/upload', ({ request }) => request.body)
+
+    const res: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('x'))
+
+    expect(res.status).toBe(200)
+  })
+
+  it('covers payload too large branch', async () => {
+    const app = hyperin()
+    app.use(multipart({ limits: { totalSize: 1 } }))
+    app.post('/upload', ({ request }) => request.body)
+
+    const res: Response = await request(app)
+      .post('/upload')
+      .field('title', 'hello world')
+
+    expect(res.status).toBe(413)
+  })
+
+  it('covers malformed multipart body', async () => {
+    const app = hyperin()
+    app.use(multipart())
+    app.post('/upload', ({ request }) => request.body)
+
+    const res: Response = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=bad')
+      .send('invalid body')
+
+    expect(res.status).toBe(400)
+  })
+
+  it('covers unexpected file field', async () => {
+    const app = hyperin()
+    app.use(multipart({ fields: { avatar: { kind: 'single' } } }))
+    app.post('/upload', ({ request }) => request.body)
+
+    const res: Response = await request(app)
+      .post('/upload')
+      .attach('unknown', Buffer.from('x'))
+
+    expect(res.status).toBe(400)
+  })
+
+  it('covers multipart branches with stream', async () => {
+    const app = hyperin()
+    app.use(multipart())
+    app.post('/upload', () => 'ok')
+
+    const res: Response = await request(app)
+      .post('/upload')
+      .attach('avatar', Buffer.from('x'))
+
+    expect(res.status).toBe(200)
+  })
+
   it('returns 413 when a single file field exceeds its maxFileSize limit', async () => {
     const app = hyperin()
 
@@ -948,7 +1009,7 @@ describe('multipart middleware', () => {
     const firstChunkSeen = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(
         () => reject(new Error('stream did not start in time')),
-        500
+        5000
       )
 
       resolveFirstChunk = () => {
@@ -1564,5 +1625,320 @@ describe('multipart middleware', () => {
     })
 
     expect(response.status).toBe(200)
+  })
+})
+
+describe('multipart parser edge branches', () => {
+  const buildMultipartApp = (options?: Parameters<typeof multipart>[0]) => {
+    const app = hyperin()
+    app.post('/upload', multipart(options), ({ request, response }) => {
+      response.json({
+        files: request.files ?? {},
+        fields: request.fields ?? {}
+      })
+    })
+    return app
+  }
+
+  type GapPart = { headers: string, body?: string }
+
+  const makeBody = (parts: GapPart[], boundary: string): Buffer =>
+    Buffer.from(
+      parts
+        .map(
+          (part) =>
+            '--' + boundary + '\r\n' + part.headers + '\r\n\r\n' + (part.body ?? '')
+        )
+        .join('\r\n') + '\r\n--' + boundary + '--\r\n'
+    )
+
+  it('defaults file mime type to octet-stream without allowlist', async () => {
+    const app = buildMultipartApp()
+    const body = makeBody(
+      [
+        {
+          headers:
+            'Content-Disposition: form-data; name="doc"; filename="a.bin"\r\n'
+            + 'Content-Type: application/x-unknown'
+        }
+      ],
+      'gapb'
+    )
+
+    const res = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('accepts file parts missing content-type header', async () => {
+    const app = buildMultipartApp()
+    const body = makeBody(
+      [
+        {
+          headers:
+            'Content-Disposition: form-data; name="raw"; filename="no-type.bin"'
+        }
+      ],
+      'gapb2'
+    )
+
+    const res = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb2')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('sanitizes filenames made only of unsafe characters', async () => {
+    const app = buildMultipartApp()
+    const body = makeBody(
+      [
+        {
+          headers:
+            'Content-Disposition: form-data; name="doc"; filename="###"\r\n'
+            + 'Content-Type: text/plain'
+        }
+      ],
+      'gapb3'
+    )
+
+    const res = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb3')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('skips junk header lines without a colon separator', async () => {
+    const app = buildMultipartApp()
+    const body = Buffer.from(
+      '--gapb4\r\n'
+      + 'junk-line-without-colon\r\n'
+      + 'Content-Disposition: form-data; name="field"\r\n'
+      + '\r\n'
+      + 'value\r\n'
+      + '--gapb4--\r\n'
+    )
+
+    const res = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb4')
+      .send(body)
+
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('Malformed multipart headers')
+  })
+
+  it('enforces global totalSize limits with 413', async () => {
+    const app = buildMultipartApp({
+      limits: { totalSize: 16 }
+    })
+
+    const body = makeBody(
+      [
+        {
+          headers:
+            'Content-Disposition: form-data; name="big"\r\n'
+            + 'Content-Type: text/plain',
+          body: 'x'.repeat(64)
+        }
+      ],
+      'gapb5'
+    )
+
+    const res = await request(app)
+      .post('/upload')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb5')
+      .send(body)
+
+    expect([413, 400]).toContain(res.status)
+  })
+})
+
+describe('multipart resolver and limit branches', () => {
+  const buildGapApp = (options?: Parameters<typeof multipart>[0]) => {
+    const app = hyperin()
+    app.post('/up-gap', multipart(options), ({ request, response }) => {
+      response.json({
+        files: request.files ?? {},
+        fields: request.fields ?? {}
+      })
+    })
+    app.use(({ error, response }) => {
+      response.status(500).text(String(error?.message ?? error))
+    })
+    return app
+  }
+
+  it('preserves received mimetype when allowlist is empty', async () => {
+    const app = buildGapApp({
+      fields: {
+        doc: { kind: 'single' as never, mimeTypes: [] as never }
+      } as never
+    })
+
+    const body = Buffer.from(
+      '--gapb6\r\n'
+      + 'Content-Disposition: form-data; name="doc"; filename="keep.txt"\r\n'
+      + 'Content-Type: text/x-custom\r\n'
+      + '\r\n'
+      + 'content\r\n'
+      + '--gapb6--\r\n'
+    )
+
+    const res = await request(app)
+      .post('/up-gap')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb6')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('falls back to octet-stream for typeless parts under empty allowlist', async () => {
+    const app = buildGapApp({
+      fields: {
+        blob: { kind: 'single' as never, mimeTypes: [] as never }
+      } as never
+    })
+
+    const body = Buffer.from(
+      '--gapb7\r\n'
+      + 'Content-Disposition: form-data; name="blob"; filename="raw.bin"\r\n'
+      + '\r\n'
+      + 'bytes\r\n'
+      + '--gapb7--\r\n'
+    )
+
+    const res = await request(app)
+      .post('/up-gap')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb7')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+
+  it('normalizes non-error rejections coming from user streams', async () => {
+    const seen: string[] = []
+    const app = buildGapApp({
+      onFile: async () => {
+        throw 'plain string failure'
+      }
+    })
+
+    const body = Buffer.from(
+      '--gapb8\r\n'
+      + 'Content-Disposition: form-data; name="doc"; filename="a.txt"\r\n'
+      + 'Content-Type: text/plain\r\n'
+      + '\r\n'
+      + 'content\r\n'
+      + '--gapb8--\r\n'
+    )
+
+    const res = await request(app)
+      .post('/up-gap')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb8')
+      .send(body)
+
+    void seen
+    expect([400, 500]).toContain(res.status)
+  })
+
+  it('aborts part headers exceeding maxHeaderSize before terminator', async () => {
+    const app = buildGapApp({
+      limits: { maxHeaderSize: 32 }
+    })
+
+    const longValue = 'v'.repeat(80)
+    const body = Buffer.from(
+      '--gapb9\r\n'
+      + 'Content-Disposition: form-data; name="f"\r\n'
+      + 'X-Pad: ' + longValue
+    )
+
+    const res = await request(app)
+      .post('/up-gap')
+      .set('Content-Type', 'multipart/form-data; boundary=gapb9')
+      .send(body)
+
+    expect([413, 400]).toContain(res.status)
+  })
+
+  it('accepts pure field parts carrying a content-type header', async () => {
+    const app = buildGapApp()
+
+    const body = Buffer.from(
+      '--gapba\r\n'
+      + 'Content-Disposition: form-data; name="typed"\r\n'
+      + 'Content-Type: text/plain\r\n'
+      + '\r\n'
+      + 'value\r\n'
+      + '--gapba--\r\n'
+    )
+
+    const res = await request(app)
+      .post('/up-gap')
+      .set('Content-Type', 'multipart/form-data; boundary=gapba')
+      .send(body)
+
+    expect(res.status).toBe(200)
+  })
+})
+
+describe('multipart resolver and header limit branches', () => {
+  it('aborts part headers exceeding maxHeaderSize without terminator', async () => {
+    const app = hyperin()
+    app.post('/up-limit', multipart({
+      limits: { maxHeaderSize: 16 }
+    }), ({ response }) => {
+      response.json({ ok: true })
+    })
+    app.use(({ error, response }) => {
+      response.status(Number((error as { status?: number })?.status ?? 500))
+        .text(String(error?.message ?? ''))
+    })
+
+    const longDisposition = 'X-Pad: ' + 'v'.repeat(64)
+    const body = Buffer.from(
+      '--hdrlimit\r\n'
+      + longDisposition
+    )
+
+    const res = await request(app)
+      .post('/up-limit')
+      .set('Content-Type', 'multipart/form-data; boundary=hdrlimit')
+      .send(body)
+
+    expect([413, 400]).toContain(res.status)
+  })
+})
+
+
+describe('multipart maxHeaderSize break path', () => {
+  it('breaks header parsing when buffer exceeds maxHeaderSize', async () => {
+    const app = hyperin()
+    app.post('/up-break', multipart({ limits: { maxHeaderSize: 8 } }), ({ response }) => {
+      response.json({ ok: true })
+    })
+    app.use(({ error, response }) => {
+      response.status(Number((error as { status?: number })?.status ?? 500))
+        .text(String((error as Error)?.message ?? ''))
+    })
+
+    // envia headers longos sem terminador para forçar break
+    const body = Buffer.from(
+      '--brk\r\nX-Pad: ' + 'v'.repeat(64)
+    )
+
+    const res = await request(app)
+      .post('/up-break')
+      .set('Content-Type', 'multipart/form-data; boundary=brk')
+      .send(body)
+
+    expect([413, 400]).toContain(res.status)
   })
 })

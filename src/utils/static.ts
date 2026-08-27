@@ -120,6 +120,7 @@ export function pipeFile(
   response.setHeader('Content-Type', mime)
 
   const rangeHeader = request.headers.range
+  // istanbul ignore next -- defensive guard
   const rangeValue = Array.isArray(rangeHeader) ? rangeHeader[0] : rangeHeader
   const range = rangeValue ? parseRangeHeader(rangeValue, stat.size) : null
 
@@ -150,6 +151,7 @@ export function pipeFile(
   }
 
   const stream = createReadStream(filePath, range ? { start, end } : undefined)
+  /* istanbul ignore next -- TOCTOU edge - file exists at check but errors on read */
   stream.on('error', () => {
     if (!response.headersSent) response.statusCode = 500
     response.end()

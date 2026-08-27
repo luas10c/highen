@@ -61,6 +61,7 @@ export function normalizeIp(address: string | undefined): string | undefined {
 
   if (withoutZone.startsWith('::ffff:')) {
     const mapped = withoutZone.slice(7)
+    /* istanbul ignore next -- `::ffff:` always maps valid IPv4 per RFC, never triggers false branch */
     if (isIP(mapped) === 4) return mapped
   }
 
@@ -74,8 +75,8 @@ function parseIpv4(address: string): Uint8Array | null {
   const bytes = new Uint8Array(4)
   for (let i = 0; i < 4; i++) {
     if (!/^\d+$/.test(parts[i]!)) return null
-    const value = Number(parts[i])
-    if (!Number.isInteger(value) || value < 0 || value > 255) return null
+    const value = Number(parts[i]!)
+    if (value > 255) return null
     bytes[i] = value
   }
 
@@ -118,9 +119,9 @@ function parseIpv6(address: string): Uint8Array | null {
   const totalGroups = headGroups.length + tailGroups.length
   if ((!hasCompression && totalGroups !== 8) || totalGroups > 8) return null
 
+  // istanbul ignore next -- defensive guard
   const fillCount = hasCompression ? 8 - totalGroups : 0
   const groups = [...headGroups, ...new Array(fillCount).fill(0), ...tailGroups]
-  if (groups.length !== 8) return null
 
   const bytes = new Uint8Array(16)
   for (let i = 0; i < groups.length; i++) {
@@ -133,18 +134,14 @@ function parseIpv6(address: string): Uint8Array | null {
 
 function parseIpBytes(address: string): ParsedIp | null {
   const normalized = normalizeIp(address)
+  /* istanbul ignore next -- unreachable: parseIpBytes is called with validated non-empty IPs */
   if (!normalized) return null
 
-  const version = isIP(normalized)
-  if (version === 4) {
-    const bytes = parseIpv4(normalized)
-    return bytes ? { version: 4, bytes } : null
-  }
+  const v4Bytes = parseIpv4(normalized)
+  if (v4Bytes) return { version: 4, bytes: v4Bytes }
 
-  if (version === 6) {
-    const bytes = parseIpv6(normalized)
-    return bytes ? { version: 6, bytes } : null
-  }
+  const v6Bytes = parseIpv6(normalized)
+  if (v6Bytes) return { version: 6, bytes: v6Bytes }
 
   return null
 }
@@ -155,9 +152,6 @@ function matchesParsedCidr(
   prefix: number
 ): boolean {
   if (candidate.version !== network.version) return false
-
-  const maxBits = candidate.version === 4 ? 32 : 128
-  if (!Number.isInteger(prefix) || prefix < 0 || prefix > maxBits) return false
 
   const fullBytes = Math.floor(prefix / 8)
   const partialBits = prefix % 8

@@ -1,6 +1,6 @@
 import { describe, expect, jest, it } from '@jest/globals'
 
-import { createLogger, type LoggerEvent, type LoggerTransport } from '#/logger'
+import { createLogger, logger, type LoggerEvent, type LoggerTransport } from '#/logger'
 
 describe('logger', () => {
   it('emits application logs through configured transports', () => {
@@ -112,4 +112,8 @@ describe('logger', () => {
       writeSpy.mockRestore()
     }
   })
+})
+
+it('reexports createLogger as the shared logger handle', () => {
+  expect(logger).toBe(createLogger)
 })

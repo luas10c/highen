@@ -248,7 +248,7 @@ describe('cookies middleware', () => {
   it('array cookie header is joined', async () => {
     const app = hyperin()
 
-    app.use(({ request, response, next }) => {
+    app.use(({ request, next }) => {
       request.cookies = {}
       request.signedCookies = {}
       const header = request.headers.cookie
@@ -282,7 +282,7 @@ describe('cookies middleware', () => {
   it('unsignCookie returns false for non-s: prefix', async () => {
     const app = hyperin()
 
-    app.use(({ request, response, next }) => {
+    app.use(({ request, next }) => {
       request.cookies = {}
       request.signedCookies = {}
       const header = request.headers.cookie || ''
@@ -311,17 +311,122 @@ describe('cookies middleware', () => {
       }
       next()
     })
-    app.get('/me', ({ response }) => {
-      response.json({
+    app.get('/me', ({ response: res }) => {
+      res.json({
         cookies: ({} as Record<string, string>),
         signedCookies: ({} as Record<string, string>)
       })
     })
 
-    const response = await request(app)
+    const unsignResponse = await request(app)
       .get('/me')
       .set('Cookie', 'session=not-signed-value')
 
+    expect(unsignResponse.status).toBe(200)
+  })
+
+  it('places unsigned cookie in request.cookies when secret is configured', async () => {
+    const app = hyperin()
+
+    app.use(cookies({ secret: 'my-secret' }))
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies,
+      signedCookies: request.signedCookies
+    }))
+
+    const unsignedResponse = await request(app)
+      .get('/me')
+      .set('Cookie', 'session=plain-value')
+
+    expect(unsignedResponse.status).toBe(200)
+    expect(unsignedResponse.body.signedCookies).toEqual({})
+    expect(unsignedResponse.body.cookies.session).toBe('plain-value')
+  })
+
+  it('parses array cookie header', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies
+    }))
+
+    const response = await request(app)
+      .get('/me')
+      .set('Cookie', ['foo=bar', 'baz=qux'])
+
     expect(response.status).toBe(200)
+    expect(response.body.cookies.foo).toBe('bar')
+    expect(response.body.cookies.baz).toBe('qux')
+  })
+
+  it('skips cookie parts without equals sign', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies
+    }))
+
+    const response = await request(app)
+      .get('/me')
+      .set('Cookie', 'valid=yes;noequal;also=valid')
+
+    expect(response.status).toBe(200)
+    expect(response.body.cookies).toEqual({ valid: 'yes', also: 'valid' })
+  })
+
+  it('skips cookie parts with empty name', async () => {
+    const app = hyperin()
+
+    app.use(cookies())
+    app.get('/me', ({ request }) => ({
+      cookies: request.cookies
+    }))
+
+    const response = await request(app)
+      .get('/me')
+      .set('Cookie', '=empty;valid=yes')
+
+    expect(response.status).toBe(200)
+    expect(response.body.cookies).toEqual({ valid: 'yes' })
+  })
+
+  it('supports array secret', async () => {
+    const app = hyperin()
+    app.use(cookies({ secret: ['secret1', 'secret2'] }))
+    app.get('/test', (({ response }: any) => {
+      response.cookie('test', 'value', { signed: true })
+      response.json({ ok: true })
+    }) as any)
+    const res = await request(app.handler).get('/test')
+    expect(res.status).toBe(200)
+    const setCookie = res.headers['set-cookie'] as string[]
+    expect(setCookie.some((c: string) => c.includes('test='))).toBe(true)
+  })
+
+  it('parses array cookie header', async () => {
+    const app = hyperin()
+    app.use(cookies())
+    app.get('/test', (({ request, response }: any) => {
+      response.json({ cookies: request.cookies })
+    }) as any)
+    const res = await request(app.handler)
+      .get('/test')
+      .set('Cookie', ['a=1', 'b=2'])
+    expect(res.status).toBe(200)
+  })
+
+  it('skips cookies with empty name', async () => {
+    const app = hyperin()
+    app.use(cookies())
+    app.get('/test', (({ request, response }: any) => {
+      response.json({ cookies: request.cookies })
+    }) as any)
+    const res = await request(app.handler)
+      .get('/test')
+      .set('Cookie', '=value; foo=bar')
+    expect(res.status).toBe(200)
+    expect(res.body.cookies.foo).toBe('bar')
   })
 })

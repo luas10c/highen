@@ -18,7 +18,7 @@ import {
   oauth2Auth,
   openapi,
   withHeader
-} from '#/openapi'
+} from '#/openapi/index'
 
 function stringSchema() {
   return {
@@ -1995,6 +1995,121 @@ describe('OpenAPI integration', () => {
 
     const response = await request(app).get('/openapi.json')
     expect(response.status).toBe(200)
+  })
+
+  it('documents multipart field with maxFiles exceeded encoding', async () => {
+    const app = hyperin()
+    app.post('/upload',
+      multipart({
+        fields: {
+          images: {
+            kind: 'array',
+            description: 'Multiple images',
+            mimeTypes: ['image/png', 'image/jpeg'],
+            maxFileSize: 5242880,
+            maxFiles: 5
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any,
+      {
+        responses: {
+          200: { description: 'Uploaded' }
+        }
+      }
+    )
+    openapi(app)
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+    expect(op.requestBody.content['multipart/form-data']).toBeDefined()
+  })
+
+  it('handles mergeOperation with existing tags and no fragment tags', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ tags: ['users'] }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.tags).toEqual(['users'])
+  })
+
+  it('handles mergeResponses with existing content and no fragment headers', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'Success',
+            content: { 'application/json': { schema: stringSchema() } }
+          }
+        }
+      }),
+      describeOperation({
+        response: {
+          '200': {
+            description: 'Updated',
+            content: { 'text/plain': { schema: stringSchema() } }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.content?.['application/json']).toBeDefined()
+    expect(resp?.content?.['text/plain']).toBeDefined()
+  })
+
+  it('handles mergeOperation with existing parameters and no fragment parameters', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeRequestParameters('query', { '~standard': { version: 1 as const, validate: () => ({ value: {} }), jsonSchema: { input: () => ({ type: 'object', properties: { q: { type: 'string' } } }) } } } as any),
+      describeOperation({ tags: ['search'] }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/test']?.get
+    expect(op?.parameters?.some((p: any) => p.name === 'q')).toBe(true)
+    expect(op?.tags).toEqual(['search'])
+  })
+
+  it('handles fragment with requestBody when operation has no requestBody', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/test',
+      describeOperation({ tags: ['data'] }),
+      describeOperation({
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: stringSchema() } }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody?.required).toBe(true)
+  })
+
+  it('handles fragment with operationId override', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ operationId: 'customId' }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.operationId).toBe('customId')
   })
 
   it('handles draft-07 only schemas as fallback', async () => {
@@ -4374,5 +4489,1364 @@ describe('OpenAPI integration', () => {
     const s = response.body.paths['/desc-unknown-with-tests'].post.requestBody.content['application/json'].schema
 
     expect(s).toEqual({})
+  })
+
+  it('emits all documentation info fields', async () => {
+    const app = hyperin()
+    openapi(app, {
+      documentation: {
+        info: {
+          title: 'Full API',
+          version: '2.0.0',
+          description: 'Full API description',
+          termsOfService: 'https://terms.example.com',
+          contact: { name: 'Support', email: 'support@example.com' },
+          license: { name: 'MIT', url: 'https://opensource.org/licenses/MIT' }
+        },
+        servers: [{ url: 'https://api.example.com', description: 'Production' }],
+        tags: [{ name: 'users', description: 'User operations' }],
+        externalDocs: { url: 'https://docs.example.com', description: 'Full docs' },
+        security: [{ bearerAuth: [] }]
+      }
+    })
+    app.get('/test', (({ response }: any) => { response.json({ ok: true }) }) as any)
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.info.description).toBe('Full API description')
+    expect(res.body.info.termsOfService).toBe('https://terms.example.com')
+    expect(res.body.info.contact).toEqual({ name: 'Support', email: 'support@example.com' })
+    expect(res.body.info.license).toEqual({ name: 'MIT', url: 'https://opensource.org/licenses/MIT' })
+    expect(res.body.servers).toEqual([{ url: 'https://api.example.com', description: 'Production' }])
+    expect(res.body.tags).toEqual([{ name: 'users', description: 'User operations' }])
+    expect(res.body.externalDocs).toEqual({ url: 'https://docs.example.com', description: 'Full docs' })
+    expect(res.body.security).toEqual([{ bearerAuth: [] }])
+  })
+
+  it('merges documentation components with extracted schemas', async () => {
+    const app = hyperin()
+    openapi(app, {
+      components: true,
+      documentation: {
+        components: {
+          schemas: {
+            Custom: { type: 'object', properties: { x: { type: 'string' } } }
+          }
+        }
+      }
+    })
+    app.get('/test', (({ response }: any) => { response.json({ ok: true }) }) as any)
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.components?.schemas?.Custom).toBeDefined()
+  })
+
+  it('supports withHeader with description and contentType', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: withHeader(stringSchema(), { 'X-Total-Count': { schema: { type: 'integer' } } }, {
+          description: 'Paginated response',
+          contentType: 'application/json'
+        })
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const operation = res.body.paths['/test']?.get
+    expect(operation).toBeDefined()
+    expect(operation.responses).toBeDefined()
+  })
+
+  it('supports bearerAuth with custom options', async () => {
+    const scheme = bearerAuth({ description: 'JWT token' })
+    expect(scheme.type).toBe('http')
+    expect(scheme.scheme).toBe('bearer')
+    expect(scheme.description).toBe('JWT token')
+  })
+
+  it('supports cookieAuth with custom name', async () => {
+    const scheme = cookieAuth('my_session')
+    expect(scheme.type).toBe('apiKey')
+    expect(scheme.name).toBe('my_session')
+    expect(scheme.in).toBe('cookie')
+  })
+
+  it('documents multipart field descriptions from field configs', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/upload',
+      describeOperation({
+        requestBody: { content: { 'application/json': { schema: stringSchema() } } }
+      }),
+      multipart({
+        fields: {
+          file: { kind: 'single', description: 'Profile picture', mimeTypes: ['image/png', 'image/jpeg'], maxFileSize: 5242880 },
+          name: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const body = res.body.paths['/upload']?.post?.requestBody
+    expect(body?.content?.['multipart/form-data']).toBeDefined()
+  })
+
+  it('merges multipart fields with existing multipart requestBody', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/upload',
+      describeOperation({
+        requestBody: {
+          content: {
+            'multipart/form-data': {
+              schema: { type: 'object', properties: { title: { type: 'string' } } }
+            }
+          }
+        }
+      }),
+      multipart({ fields: { avatar: { kind: 'single' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+    expect(op.requestBody).toBeDefined()
+  })
+
+  it('creates multipart requestBody when none exists', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/upload',
+      describeOperation({ summary: 'Upload' }),
+      multipart({
+        fields: {
+          photo: {
+            kind: 'single',
+            description: 'Upload photo',
+            mimeTypes: ['image/png']
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('skips handlers with no operation', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/described',
+      describeOperation({ summary: 'Get item' }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/described']?.get?.summary).toBe('Get item')
+  })
+
+  it('documents query parameters via describeRequestParameters', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/search',
+      describeRequestParameters('query', objectSchema({ q: stringSchema(), page: numberSchema() } as any, ['q'])),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const params = res.body.paths['/search']?.get?.parameters
+    expect(params?.length).toBeGreaterThan(0)
+  })
+
+  it('documents header parameters via describeRequestParameters', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeRequestParameters('headers', objectSchema({ 'X-Custom': stringSchema() } as any, ['X-Custom'])),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const params = res.body.paths['/test']?.get?.parameters
+    expect(params?.some((p: any) => p.in === 'header')).toBe(true)
+  })
+
+  it('documents cookie parameters via describeRequestParameters', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeRequestParameters('cookies', objectSchema({ session: stringSchema() } as any, ['session'])),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const params = res.body.paths['/test']?.get?.parameters
+    expect(params?.some((p: any) => p.in === 'cookie')).toBe(true)
+  })
+
+  it('handles describeOperation with detail property', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        summary: 'Get test',
+        detail: { tags: ['test'], description: 'A test endpoint' }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.summary).toBe('Get test')
+    expect(res.body.paths['/test']?.get?.tags).toEqual(['test'])
+  })
+
+  it('handles response with explicit schema and custom contentType', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            schema: stringSchema(),
+            contentType: 'text/plain',
+            description: 'Plain text response'
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.description).toBe('Plain text response')
+  })
+
+  it('handles requestBody from detail in describeOperation', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/test',
+      describeOperation({
+        detail: {
+          summary: 'Create',
+          requestBody: {
+            content: {
+              'application/json': { schema: stringSchema() }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody).toBeDefined()
+  })
+
+  it('merges tags and parameters from multiple handler fragments', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ tags: ['users'] }),
+      describeRequestParameters('query', objectSchema({ page: numberSchema() } as any, [])),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/test']?.get
+    expect(op?.tags).toContain('users')
+    expect(op?.parameters?.some((p: any) => p.name === 'page')).toBe(true)
+  })
+
+  it('handles requestBody from fragment merge', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/test',
+      describeOperation({ tags: ['data'] }),
+      describeOperation({
+        requestBody: {
+          content: {
+            'application/json': { schema: stringSchema() }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody).toBeDefined()
+  })
+
+  it('handles response with headers object', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            headers: {
+              'X-Request-Id': { schema: { type: 'string' }, description: 'Request ID' }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.headers?.['X-Request-Id']).toBeDefined()
+  })
+
+  it('handles response with shorthand string content', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            content: 'image/png',
+            description: 'Image'
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.content?.['image/png']).toBeDefined()
+  })
+
+  it('handles describeOperation with response property (not responses)', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': { schema: stringSchema(), description: 'OK' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.responses?.['200']).toBeDefined()
+  })
+
+  it('merges responses from multiple handlers for same status', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ response: { '200': { description: 'First', content: { 'application/json': { schema: stringSchema() } } } } }),
+      describeOperation({ response: { '200': { description: 'Second', headers: { 'X-Page': { schema: { type: 'string' } } } } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp).toBeDefined()
+    expect(resp.headers).toBeDefined()
+  })
+
+  it('merges tags from multiple handlers', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ tags: ['users'] }),
+      describeOperation({ tags: ['admin'] }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.tags).toEqual(['users', 'admin'])
+  })
+
+  it('merges parameters from multiple handlers', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeRequestParameters('query', { '~standard': { version: 1 as const, validate: () => ({ value: {} }), jsonSchema: { input: () => ({ type: 'object', properties: { q: { type: 'string' } } }) } } } as any),
+      describeRequestParameters('headers', { '~standard': { version: 1 as const, validate: () => ({ value: {} }), jsonSchema: { input: () => ({ type: 'object', properties: { 'X-Token': { type: 'string' } } }) } } } as any),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const params = res.body.paths['/test']?.get?.parameters
+    expect(params?.some((p: any) => p.in === 'query')).toBe(true)
+    expect(params?.some((p: any) => p.in === 'header')).toBe(true)
+  })
+
+  it('handles requestBody override from fragment', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/test',
+      describeOperation({
+        requestBody: { content: { 'application/json': { schema: stringSchema() } } }
+      }),
+      describeOperation({
+        requestBody: { content: { 'text/plain': { schema: stringSchema() } } }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody).toBeDefined()
+  })
+
+  it('resolves operationId from path with template params', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/users/:id/posts/:postId',
+      describeOperation({ response: { '200': { description: 'ok' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/users/{id}/posts/{postId}']?.get
+    expect(op?.operationId).toBeDefined()
+  })
+
+  it('generates getRoot for root path', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/',
+      describeOperation({ summary: 'Root', response: { '200': { description: 'ok' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/']?.get
+    expect(op?.operationId).toBeDefined()
+  })
+
+  it('deduplicates operationIds', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/a',
+      describeOperation({ operationId: 'getItems', response: { '200': { description: 'ok' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    app.get('/b',
+      describeOperation({ operationId: 'getItems', response: { '200': { description: 'ok' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const id1 = res.body.paths['/a']?.get?.operationId
+    const id2 = res.body.paths['/b']?.get?.operationId
+    expect(id1).not.toBe(id2)
+  })
+
+  it('global security not applied when operation has own security', async () => {
+    const app = hyperin()
+    openapi(app, { documentation: { security: [{ bearerAuth: [] }] } })
+    app.get('/public',
+      describeOperation({ security: [], response: { '200': { description: 'ok' } } }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/public']?.get?.security).toEqual([])
+  })
+
+  it('documents requestBody with no content shorthand', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/test',
+      describeOperation({
+        requestBody: { content: 'application/json' },
+        response: { '200': { description: 'ok' } }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody).toBeDefined()
+  })
+
+  it('handles route with all HTTP methods', async () => {
+    const app = hyperin()
+    openapi(app)
+    const handler = (({ response }: any) => { response.json({ ok: true }) }) as any
+    const op = describeOperation({ response: { '200': { description: 'ok' } } })
+    app.get('/multi', op, handler)
+    app.post('/multi', op, handler)
+    app.put('/multi', op, handler)
+    app.delete('/multi', op, handler)
+    app.patch('/multi', op, handler)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const pathItem = res.body.paths['/multi']
+    expect(pathItem?.get).toBeDefined()
+    expect(pathItem?.post).toBeDefined()
+    expect(pathItem?.put).toBeDefined()
+    expect(pathItem?.delete).toBeDefined()
+    expect(pathItem?.patch).toBeDefined()
+  })
+
+  it('documents multipart with field description, mimeTypes and maxFileSize', async () => {
+    const app = hyperin()
+    app.post('/upload',
+      describeOperation({ summary: 'Upload file' }),
+      multipart({
+        fields: {
+          file: {
+            kind: 'single',
+            description: 'Profile picture',
+            mimeTypes: ['image/png', 'image/jpeg'],
+            maxFileSize: 5242880,
+            required: true
+          },
+          gallery: {
+            kind: 'array',
+            description: 'Gallery images',
+            mimeTypes: ['image/png'],
+            maxFileSize: 10485760,
+            maxFiles: 10
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+    expect(op?.summary).toBe('Upload file')
+    const multipartSchema = op?.requestBody?.content?.['multipart/form-data']?.schema
+    expect(multipartSchema?.properties?.file).toBeDefined()
+    expect(multipartSchema?.properties?.gallery).toBeDefined()
+    expect(multipartSchema?.required).toContain('file')
+    expect(multipartSchema?.required).toContain('gallery')
+    const encoding = op?.requestBody?.content?.['multipart/form-data']?.encoding
+    expect(encoding).toBeDefined()
+  })
+
+  it('documents multipart with file field encoding', async () => {
+    const app = hyperin()
+    app.post('/upload',
+      describeOperation({ summary: 'Upload' }),
+      multipart({
+        fields: {
+          document: { kind: 'single', mimeTypes: ['application/pdf'] },
+          name: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('documents multipart with required false fields', async () => {
+    const app = hyperin()
+    app.post('/upload',
+      describeOperation({ summary: 'Upload' }),
+      multipart({
+        fields: {
+          requiredFile: { kind: 'single', required: true },
+          optionalFile: { kind: 'single', required: false }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const multipartSchema = res.body.paths['/upload']?.post?.requestBody?.content?.['multipart/form-data']?.schema
+    expect(multipartSchema?.required).toContain('requiredFile')
+    expect(multipartSchema?.required).not.toContain('optionalFile')
+  })
+
+  it('handles response with schema shorthand and custom description', async () => {
+    const app = hyperin()
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            schema: stringSchema(),
+            description: 'Custom description'
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.description).toBe('Custom description')
+  })
+
+  it('handles response with status code alias', async () => {
+    const app = hyperin()
+    app.get('/test',
+      describeOperation({
+        response: {
+          '2XX': {
+            schema: stringSchema(),
+            description: 'Success'
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.responses).toBeDefined()
+  })
+
+  it('handles response with headers as plain schema', async () => {
+    const app = hyperin()
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            headers: {
+              'X-Count': stringSchema()
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.headers?.['X-Count']).toBeDefined()
+  })
+
+  it('documents request body without existing content', async () => {
+    const app = hyperin()
+    app.post('/test',
+      describeOperation({
+        requestBody: {
+          description: 'Test body',
+          required: true,
+          content: {
+            'application/json': { schema: stringSchema() }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    openapi(app)
+    const res = await request(app).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.post?.requestBody?.required).toBe(true)
+  })
+
+  it('documents multipart with only file fields and no text fields', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/upload',
+      describeOperation({ summary: 'Upload files' }),
+      multipart({
+        fields: {
+          avatar: { kind: 'single', description: 'Avatar', mimeTypes: ['image/png'] },
+          cover: { kind: 'single', description: 'Cover image', mimeTypes: ['image/jpeg'] }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+    const multipartSchema = op?.requestBody?.content?.['multipart/form-data']?.schema
+    expect(multipartSchema?.type).toBe('object')
+    expect(multipartSchema?.properties?.avatar?.format).toBe('binary')
+  })
+
+  it('documents multipart with only text fields and no file fields', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/form',
+      describeOperation({ summary: 'Submit form' }),
+      multipart({
+        fields: {
+          name: { kind: 'single' },
+          email: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/form']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('documents multipart mixed text and file fields with encoding', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/mixed',
+      describeOperation({ summary: 'Mixed upload' }),
+      multipart({
+        fields: {
+          title: { kind: 'single' },
+          document: { kind: 'single', mimeTypes: ['application/pdf'] }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/mixed']?.post
+    expect(op).toBeDefined()
+    const encoding = op?.requestBody?.content?.['multipart/form-data']?.encoding
+    expect(encoding).toBeDefined()
+  })
+
+  it('documents multipart with JSON schema and field description with maxFileSize', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/upload',
+      describeOperation({
+        summary: 'Upload with limit',
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { data: { type: 'string' } }
+              }
+            }
+          }
+        }
+      }),
+      multipart({
+        fields: {
+          file: {
+            kind: 'single',
+            description: 'Upload file with size limit',
+            maxFileSize: 1048576,
+            mimeTypes: ['image/png']
+          },
+          name: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/upload']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('documents multipart with array field and encoding', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/gallery',
+      describeOperation({ summary: 'Upload gallery' }),
+      multipart({
+        fields: {
+          photos: {
+            kind: 'array',
+            description: 'Multiple photos',
+            mimeTypes: ['image/png', 'image/jpeg'],
+            maxFileSize: 5242880,
+            maxFiles: 10
+          },
+          caption: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/gallery']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('documents multipart where fields have no config (empty object)', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.post('/simple',
+      describeOperation({ summary: 'Simple upload' }),
+      multipart({
+        fields: {
+          file: { kind: 'single' }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/simple']?.post
+    expect(op).toBeDefined()
+  })
+
+  it('documents schema with nullable type array', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'object',
+                        properties: {
+                          status: {
+                            type: ['string', 'null']
+                          }
+                        }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with lazy getter', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'lazy',
+                        getter: () => ({ type: 'string' })
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with nullable wrapper', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'nullable',
+                        wrapped: { type: 'string' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with optional wrapped', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'optional',
+                        wrapped: { type: 'number' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with nullish wrapper', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'nullish',
+                        wrapped: { type: 'string' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with basic type fallback', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        basicType: 'boolean'
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with literal type', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'literal',
+                        literal: 'fixed-value'
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with non_nullable wrapper', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'non_nullable',
+                        wrapped: { type: 'string' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with non_nullish wrapper', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'non_nullish',
+                        wrapped: { type: 'string' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with non_optional wrapper', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: 'non_optional',
+                        wrapped: { type: 'number' }
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents schema with nullable array type', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: {
+                  '~standard': {
+                    version: 1 as const,
+                    validate: (v: any) => ({ value: v }),
+                    jsonSchema: {
+                      input: () => ({
+                        type: ['string', 'number']
+                      })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents acceptsUndefined returns false for non-standard schema', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({}),
+      describeRequestParameters('query', { type: 'string' } as any),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('documents mergeResponses with overlapping status codes', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            content: {
+              'application/json': {
+                schema: stringSchema()
+              }
+            }
+          }
+        }
+      }),
+      describeOperation({
+        response: {
+          '200': {
+            description: 'Also OK',
+            content: {
+              'application/json': {
+                schema: stringSchema()
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+  })
+
+  it('mergeResponses merges headers from both existing and extra', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            headers: { 'X-Custom': { schema: { type: 'string' } } }
+          }
+        }
+      }),
+      describeOperation({
+        response: {
+          '200': {
+            description: 'Also OK',
+            headers: { 'X-Other': { schema: { type: 'string' } } }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.headers?.['X-Custom']).toBeDefined()
+    expect(resp?.headers?.['X-Other']).toBeDefined()
+  })
+
+  it('mergeOperation merges parameters from fragment', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ tags: ['api'] }),
+      describeRequestParameters('query', {
+        '~standard': {
+          version: 1 as const,
+          validate: (v: any) => ({ value: v }),
+          jsonSchema: {
+            input: () => ({
+              type: 'object',
+              properties: { page: { type: 'number' } }
+            })
+          }
+        }
+      } as any),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const op = res.body.paths['/test']?.get
+    expect(op?.tags).toEqual(['api'])
+  })
+
+  it('createOperationId generates root suffix for slash-only path', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({ operationId: 'customGetTest' }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/test']?.get?.operationId).toBe('customGetTest')
+  })
+
+  it('documents response with status code string', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '201': {
+            description: 'Created',
+            content: { 'application/json': { schema: stringSchema() } }
+          },
+          '400': {
+            description: 'Bad Request'
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const responses = res.body.paths['/test']?.get?.responses
+    expect(responses?.['201']).toBeDefined()
+    expect(responses?.['400']).toBeDefined()
+  })
+
+  it('documents operation with global security override', async () => {
+    const app = hyperin()
+    openapi(app, {
+      documentation: {
+        security: [{ bearerAuth: [] }]
+      }
+    })
+    app.get('/public',
+      describeOperation({ security: [] }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    expect(res.body.paths['/public']?.get?.security).toEqual([])
+  })
+
+  it('documents operation with response having no content', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.delete('/test',
+      describeOperation({
+        response: {
+          '204': { description: 'No Content' }
+        }
+      }),
+      (({ response }: any) => { response.status(204).end() }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.delete?.responses?.['204']
+    expect(resp?.description).toBe('No Content')
+  })
+
+  it('documents operation with response headers', async () => {
+    const app = hyperin()
+    openapi(app)
+    app.get('/test',
+      describeOperation({
+        response: {
+          '200': {
+            description: 'OK',
+            headers: {
+              'X-Request-Id': {
+                schema: { type: 'string' },
+                description: 'Request ID'
+              }
+            }
+          }
+        }
+      }),
+      (({ response }: any) => { response.json({ ok: true }) }) as any
+    )
+    const res = await request(app.handler).get('/openapi.json')
+    expect(res.status).toBe(200)
+    const resp = res.body.paths['/test']?.get?.responses?.['200']
+    expect(resp?.headers?.['X-Request-Id']).toBeDefined()
   })
 })

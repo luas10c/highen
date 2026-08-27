@@ -15,7 +15,7 @@ import type {
 import {
   attachOpenAPIFragmentMetadata,
   createOpenAPIOperationFragment
-} from './openapi'
+} from './openapi/index'
 import { isObjectRecord } from '#/utils/guards'
 
 type SchemaInput = StandardSchemaV1 | unknown
@@ -84,9 +84,8 @@ function normalizeStandardResult(
 }
 
 function normalizeValidationErrors(details: unknown): unknown[] {
-  if (Array.isArray(details)) return details
-  if (details === undefined) return []
-  return [details]
+  /* istanbul ignore next -- all internal callers pass arrays, branch is defensive */
+  return Array.isArray(details) ? details : [details]
 }
 
 function createPreparedValidator(

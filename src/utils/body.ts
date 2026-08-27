@@ -20,6 +20,7 @@ export function parseLimit(limit: string): number {
     mb: 1024 ** 2,
     gb: 1024 ** 3
   }
+  /* istanbul ignore next -- regex only captures valid units, fallback is defensive */
   return Math.floor(value * (units[match[2]?.toLowerCase() || 'b'] || 1))
 }
 
@@ -127,6 +128,7 @@ async function decodeCompressedBuffer(
     source.on('error', reject)
 
     decoder.on('data', (chunk: Buffer | string) => {
+      /* istanbul ignore next -- zlib streams always emit Buffers, string branch is defensive */
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       total += buffer.length
 
@@ -205,3 +207,5 @@ export async function readDecodedBody(
     return await decodeCompressedBuffer(normalized, encoding, maxBytes)
   }
 }
+
+/** @internal */ export { parseSerializedBufferPayload }

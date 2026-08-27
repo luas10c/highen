@@ -7,6 +7,7 @@ import type {
   RequestParams,
   RequestQuery
 } from './request'
+import type { WebSocketsApp } from './websockets/index'
 import type {
   OpenAPICallback,
   OpenAPIExternalDocumentation,
@@ -16,7 +17,7 @@ import type {
   DescribeOperationResponse,
   OpenAPISecurityRequirement,
   OpenAPIServer
-} from './openapi'
+} from './openapi/index'
 import type { Response } from './response'
 
 export type MaybePromise<T> = T | Promise<T>
@@ -31,10 +32,15 @@ export type HandlerReturn
     | Record<string, unknown>
     | Promise<void | undefined | string | unknown[] | Record<string, unknown>>
 
-export type HandlerContext<TRequest extends Request = Request> = {
+export interface HandlerContext<TRequest extends Request = Request> {
   request: TRequest
   response: Response
   next: NextFunction
+  /**
+   * WebSockets hub — only populated when `websockets(app)` from
+   * `hyperin/websockets` is attached to the app.
+   */
+  readonly io?: WebSocketsApp
 }
 
 export type Middleware = (

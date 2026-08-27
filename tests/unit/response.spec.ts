@@ -304,4 +304,93 @@ describe('Response', () => {
       'Expires=Thu, 01 Jan 1970 00:00:00 GMT'
     )
   })
+
+  it('send returns this when response already sent', () => {
+    const { response } = createResponse()
+
+    response.send('first')
+    const result = response.send('second')
+
+    expect(result).toBe(response)
+  })
+
+  it('appendHeaderValue handles array current value', () => {
+    const { response } = createResponse()
+
+    response.setHeader('X-Custom', 'first')
+    response.appendHeader('X-Custom', 'second')
+    response.appendHeader('X-Custom', 'third')
+
+    const values = response.getHeader('X-Custom')
+    expect(values).toEqual(['first', 'second', 'third'])
+  })
+
+  it('cookie with tuple input sets cookie correctly', () => {
+    const { response } = createResponse()
+
+    response.cookie(['token', 'abc123', { httpOnly: true, maxAge: 3600 }])
+
+    expect(response.getHeader('Set-Cookie')).toContain('token=abc123')
+    expect(response.getHeader('Set-Cookie')).toContain('HttpOnly')
+    expect(response.getHeader('Set-Cookie')).toContain('Max-Age=3600')
+  })
+
+  it('json returns this when response already sent', () => {
+    const { response } = createResponse()
+
+    response.json({ first: true })
+    const result = response.json({ second: true })
+
+    expect(result).toBe(response)
+  })
+
+  it('text returns this when response already sent', () => {
+    const { response } = createResponse()
+
+    response.text('first')
+    const result = response.text('second')
+
+    expect(result).toBe(response)
+  })
+
+  it('html returns this when response already sent', () => {
+    const { response } = createResponse()
+
+    response.html('<p>first</p>')
+    const result = response.html('<p>second</p>')
+
+    expect(result).toBe(response)
+  })
+
+  it('cookie appends to array when 3+ set-cookie entries', () => {
+    const { response } = createResponse()
+    response.cookie('a', '1')
+    response.cookie('b', '2')
+    response.cookie('c', '3')
+    const cookies = response.getHeader('Set-Cookie') as string[]
+    expect(cookies).toHaveLength(3)
+    expect(cookies[0]).toContain('a=1')
+    expect(cookies[1]).toContain('b=2')
+    expect(cookies[2]).toContain('c=3')
+  })
+
+  it('cookie with name only defaults value to empty string', () => {
+    const { response } = createResponse()
+    response.cookie('session')
+    expect(response.getHeader('Set-Cookie')).toBe('session=; Path=/')
+  })
+
+  it('cookie with sameSite option Strict', () => {
+    const { response } = createResponse()
+    response.cookie('test', 'value', { sameSite: 'Strict' })
+    const setCookie = response.getHeader('Set-Cookie') as string
+    expect(setCookie).toContain('SameSite=Strict')
+  })
+
+  it('cookie with Lax sameSite', () => {
+    const { response } = createResponse()
+    response.cookie('test', 'value', { sameSite: 'Lax' })
+    const setCookie = response.getHeader('Set-Cookie') as string
+    expect(setCookie).toContain('SameSite=Lax')
+  })
 })

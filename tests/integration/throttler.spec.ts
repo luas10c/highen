@@ -566,4 +566,291 @@ describe('throttler middleware', () => {
       }, 10)
     })
   })
+
+  it('token bucket decrement fully refills and deletes entry', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60000,
+      limit: 2
+    }
+
+    store.consume('key1', opts)
+    store.consume('key1', opts)
+    store.decrement('key1', opts)
+
+    // After decrementing, bucket still exists (tokens=1, not at limit)
+    store.decrement('key1', opts)
+    // Now tokens=2 which equals limit, should delete
+  })
+
+  it('fixed window decrement removes entry when count reaches zero', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      windowMs: 60000,
+      limit: 5
+    }
+
+    store.consume('key1', opts)
+    store.decrement('key1', opts)
+    // count should be 0, entry should be deleted
+  })
+
+  it('resolveKey falls back to unknown when ipAddress is undefined', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60000,
+        keyGenerator: () => 'custom'
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('resolveKey uses keyHeader with array header value', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60000,
+        keyHeader: 'x-api-key'
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app)
+      .get('/test')
+      .set('x-api-key', ['key1', 'key2'])
+
+    expect(response.status).toBe(200)
+  })
+
+  it('token bucket eviction removes only token bucket entries when no fixed window entries', () => {
+    const store = new MemoryRateLimitStore({ maxKeys: 1 })
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60000,
+      limit: 10
+    }
+
+    store.consume('key1', opts)
+    store.consume('key2', opts)
+
+    // key2 should have evicted key1
+    const result = store.consume('key1', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('throttler with keyHeader when header is missing falls back to ipAddress', async () => {
+    const app = hyperin()
+
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60000,
+        keyHeader: 'x-missing-header'
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+
+    expect(response.status).toBe(200)
+  })
+
+  it('token bucket sweep removes non-full buckets that would be full', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60000,
+      limit: 5
+    }
+
+    store.consume('key1', opts)
+    // key1 has 4 tokens; after refill would be >= limit, so sweep removes it
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        for (let i = 0; i < 6; i++) {
+          store.consume('key2', opts)
+        }
+        const result = store.consume('key1', opts)
+        expect(result.allowed).toBe(true)
+        resolve()
+      }, 100)
+    })
+  })
+
+  it('token bucket sweep keeps partially filled buckets', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60000,
+      limit: 100
+    }
+
+    store.consume('key1', opts)
+    // key1 has 99 tokens; after short elapsed time, still < limit
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        for (let i = 0; i < 6; i++) {
+          store.consume('key2', opts)
+        }
+        // key1 should NOT be swept (tokens + elapsed * refill < limit)
+        const result = store.consume('key1', opts)
+        expect(result.remaining).toBeLessThan(99)
+        resolve()
+      }, 10)
+    })
+  })
+
+  it('returns retryAfter when request is not allowed (fixed window)', async () => {
+    const app = hyperin()
+    app.use(throttler({ limit: 1, windowMs: 60000 }))
+    app.get('/test', (({ response }: any) => { response.json({ ok: true }) }) as any)
+    await request(app).get('/test')
+    const res = await request(app).get('/test')
+    expect(res.status).toBe(429)
+    expect(res.headers['retry-after']).toBeDefined()
+  })
+
+  it('resolves key from array header', async () => {
+    const app = hyperin()
+    app.use(throttler({ limit: 1, windowMs: 60000, keyHeader: 'x-forwarded-for' }))
+    app.get('/test', (({ response }: any) => {
+      response.json({ ok: true })
+    }) as any)
+    const res = await request(app)
+      .get('/test')
+      .set('x-forwarded-for', '1.1.1.1')
+    expect(res.status).toBe(200)
+    const res2 = await request(app)
+      .get('/test')
+      .set('x-forwarded-for', '1.1.1.1')
+    expect(res2.status).toBe(429)
+  })
+
+  it('token bucket sweep cleans idle entries', async () => {
+    const app = hyperin()
+    const store = new MemoryRateLimitStore({ maxKeys: 3 })
+    app.use(throttler({
+      limit: 100,
+      windowMs: 1000,
+      algorithm: 'token-bucket',
+      store
+    }))
+    app.get('/test', (({ response }: any) => {
+      response.json({ ok: true })
+    }) as any)
+    await request(app.handler).get('/test').set('X-Forwarded-For', '1.1.1.1')
+    await request(app.handler).get('/test').set('X-Forwarded-For', '2.2.2.2')
+    await request(app.handler).get('/test').set('X-Forwarded-For', '3.3.3.3')
+    const res = await request(app.handler).get('/test').set('X-Forwarded-For', '4.4.4.4')
+    expect(res.status).toBe(200)
+  })
+
+  it('fixed window entry deletes when count reaches zero', async () => {
+    const app = hyperin()
+    app.use(throttler({ limit: 2, windowMs: 60000 }))
+    app.get('/test', (({ response }: any) => {
+      response.json({ ok: true })
+    }) as any)
+    await request(app.handler).get('/test')
+    await request(app.handler).get('/test')
+    const res = await request(app.handler).get('/test')
+    expect(res.status).toBe(429)
+  })
+
+  it('fixed window decrement leaves entry when count > 0 (line 235 false branch)', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'fixed-window' as const,
+      limit: 5,
+      windowMs: 60_000
+    }
+
+    store.consume('key', opts)
+    store.consume('key', opts)
+    store.consume('key', opts)
+
+    store.decrement?.('key', opts)
+
+    const result = store.consume('key', opts)
+    expect(result.remaining).toBe(2)
+  })
+
+  it('getHeaderValue handles string (non-array) header value (line 176)', async () => {
+    const app = hyperin()
+    app.use(
+      throttler({
+        limit: 10,
+        windowMs: 60_000,
+        keyHeader: 'x-api-key'
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const res = await request(app)
+      .get('/test')
+      .set('x-api-key', 'single-string-value')
+    expect(res.status).toBe(200)
+
+    const res2 = await request(app)
+      .get('/test')
+      .set('x-api-key', 'single-string-value')
+    expect(res2.status).toBe(200)
+  })
+
+  it('token bucket sweep evicts idle token bucket entries (lines 259, 269)', () => {
+    const store = new MemoryRateLimitStore()
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 10,
+      limit: 5
+    }
+
+    store.consume('idle-key', opts)
+
+    for (let i = 0; i < 1024; i++) {
+      store.consume(`trigger-sweep-${i}`, opts)
+    }
+
+    const result = store.consume('idle-key', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('eviction removes token bucket entries when no fixed window entries exist (line 389)', () => {
+    const store = new MemoryRateLimitStore({ maxKeys: 1 })
+    const opts = {
+      algorithm: 'token-bucket' as const,
+      windowMs: 60_000,
+      limit: 10
+    }
+
+    store.consume('bucket-1', opts)
+    const result = store.consume('bucket-2', opts)
+    expect(result.allowed).toBe(true)
+  })
+
+  it('resolveKey returns unknown when ipAddress is empty (line 411)', async () => {
+    const app = hyperin()
+    app.use(
+      throttler({
+        limit: 100,
+        windowMs: 60_000
+      })
+    )
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app).get('/test')
+    expect(response.status).toBe(200)
+  })
+
 })

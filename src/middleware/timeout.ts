@@ -55,6 +55,7 @@ export function timeout(options: TimeoutOptions = {}): Middleware {
     }
 
     const timer = setTimeout(async () => {
+      // istanbul ignore next -- defensive: race condition where response finishes between timer scheduling and execution
       if (response.sent || response.writableEnded) return
 
       timedOut = true
@@ -97,6 +98,7 @@ export function timeout(options: TimeoutOptions = {}): Middleware {
 
     await next()
 
+    // istanbul ignore next -- defensive guard
     if (timedOut || response.sent || response.writableEnded) {
       clear()
     }

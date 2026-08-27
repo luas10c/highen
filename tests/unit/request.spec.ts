@@ -244,8 +244,92 @@ describe('Request', () => {
     expect(request.path).toBe('/')
   })
 
+  it('path getter returns / for nullish url', () => {
+    const request = createRequest(undefined as unknown as string)
+    expect(request.path).toBe('/')
+  })
+
   it('path getter adds leading / to bare path', () => {
     const request = createRequest('test')
     expect(request.path).toBe('/test')
+  })
+
+  it('path getter returns / for https URL without path', () => {
+    const request = createRequest('https://example.com')
+    expect(request.path).toBe('/')
+  })
+
+  it('path getter returns / for http URL without path', () => {
+    const request = createRequest('http://example.com')
+    expect(request.path).toBe('/')
+  })
+
+  it('path getter strips hash from URL', () => {
+    const request = createRequest('/path?q=1#section')
+    expect(request.path).toBe('/path')
+  })
+
+  it('parsedUrl falls back to localhost when host header missing', () => {
+    const request = new Request(new Socket())
+    request.url = '/test'
+    expect(request.parsedUrl.hostname).toBe('localhost')
+  })
+
+  it('query parses multiple values for same key', () => {
+    const request = createRequest('/search?a=1&a=2&b=3')
+    request.setParsedTarget('/search', 'a=1&a=2&b=3')
+    expect(request.query).toEqual({ a: ['1', '2'], b: '3' })
+  })
+
+  it('query returns empty object for path without query', () => {
+    const request = createRequest('/path')
+    expect(request.query).toEqual({})
+  })
+
+  it('locals getter returns default empty object', () => {
+    const request = createRequest('/')
+    expect(request.locals).toEqual({})
+  })
+
+  it('abortSignal getter creates and caches AbortController', () => {
+    const request = createRequest('/')
+    const signal1 = request.abortSignal
+    const signal2 = request.abortSignal
+    expect(signal1).toBe(signal2)
+  })
+
+  it('query skips double ampersand separator', () => {
+    const request = createRequest('/search?')
+    request.setParsedTarget('/search', 'a=1&&b=2')
+    expect(request.query).toEqual({ a: '1', b: '2' })
+  })
+
+  it('query skips entry with empty key', () => {
+    const request = createRequest('/search?')
+    request.setParsedTarget('/search', 'a=1&=value&b=2')
+    expect(request.query).toEqual({ a: '1', b: '2' })
+  })
+
+  it('parsedUrl uses / when url is undefined', () => {
+    const request = new Request(new Socket())
+    request.headers.host = 'example.com'
+    expect(request.parsedUrl.pathname).toBe('/')
+  })
+
+  it('path returns / when url starts with query string', () => {
+    const request = createRequest('?foo=bar')
+    expect(request.path).toBe('/')
+  })
+
+  it('parses duplicate query params as array', () => {
+    const request = createRequest('/test?')
+    request.setParsedTarget('/test', 'a=1&a=2&a=3')
+    expect(request.query.a).toEqual(['1', '2', '3'])
+  })
+
+  it('parses single query param as string', () => {
+    const request = createRequest('/test?')
+    request.setParsedTarget('/test', 'a=1')
+    expect(request.query.a).toBe('1')
   })
 })

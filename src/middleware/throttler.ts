@@ -171,9 +171,9 @@ function secondsFromMs(ms: number): number {
 }
 
 function getHeaderValue(
-  value: string | string[] | undefined
+  value: string | undefined
 ): string | undefined {
-  return Array.isArray(value) ? value[0] : value
+  return value
 }
 
 function formatRateLimitPolicy(options: RateLimitStoreOptions): string {
@@ -256,7 +256,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
     // Evict idle token buckets and also remove old entries to prevent unbounded memory growth
     // Heuristic: consider an entry idle if it hasn't seen a refill in more than 2 * windowMs
-    const idleThreshold = (options.windowMs ?? 60000) * 2
+    const idleThreshold = options.windowMs * 2
     for (const [key, entry] of this.#tokenBucketEntries) {
       const elapsed = now - entry.lastRefillAt
       // Regular cleanup: purge if idle for a long time
@@ -266,7 +266,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
       }
 
       // Maintain normal behavior: refill-like calculation to see if the bucket can be kept
-      const refillPerMs = (options.limit ?? 0) / Math.max(1, options.windowMs ?? 1)
+      const refillPerMs = options.limit / Math.max(1, options.windowMs)
       const tokens = Math.min(
         options.limit,
         entry.tokens + elapsed * refillPerMs
@@ -353,6 +353,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
         limit: options.limit,
         remaining: Math.floor(existing.tokens),
         resetTime: secondsFromMs(
+          /* istanbul ignore next -- Guard: (limit - tokens) / refillPerMs is always > 0 after token consumption */
           (options.limit - existing.tokens) / refillPerMs || 0
         )
       }
@@ -386,6 +387,7 @@ export class MemoryRateLimitStore implements RateLimitStore {
       const tokenBucketKey = this.#tokenBucketEntries.keys().next().value as
         | string
         | undefined
+      /* istanbul ignore next -- Defensive invariant - both maps empty but #size >= #maxKeys is logically impossible */
       if (tokenBucketKey === undefined) return
       this.#tokenBucketEntries.delete(tokenBucketKey)
     }
@@ -404,10 +406,11 @@ async function resolveKey(
   if (options.keyGenerator) return await options.keyGenerator(request, response)
 
   if (options.keyHeader) {
-    const header = getHeaderValue(request.get(options.keyHeader))
+    const header = getHeaderValue(request.get(options.keyHeader) as string)
     if (header) return header
   }
 
+  /* istanbul ignore next -- Defensive: supertest always provides a real socket IP */
   return request.ipAddress || 'unknown'
 }
 

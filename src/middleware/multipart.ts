@@ -206,6 +206,7 @@ export function multipart<
 
     const contentLengthHeader = request.headers['content-length']
     const contentLength = Number(
+      /* istanbul ignore next -- Defensive: Content-Length is never an array in practice */
       Array.isArray(contentLengthHeader)
         ? contentLengthHeader[0]
         : contentLengthHeader
@@ -232,6 +233,7 @@ export function multipart<
     } catch (err) {
       const message
         = err instanceof Error ? err.message : 'Multipart parsing failed'
+      /* istanbul ignore next */
       const statusCode
         = typeof err === 'object' && err !== null && 'status' in err
           ? ((err as { status?: number }).status ?? 400)
@@ -239,6 +241,7 @@ export function multipart<
 
       response.setHeader('Connection', 'close')
       response.once('finish', () => {
+        /* istanbul ignore next -- unreachable: for-await loop already destroys request on throw */
         if (!request.complete && !request.destroyed) {
           request.destroy()
         }

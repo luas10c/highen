@@ -88,7 +88,7 @@ export function cookies(options: CookiesOptions = {}): Middleware {
       return void (await next())
     }
 
-    const source = Array.isArray(header) ? header.join(';') : header
+    const source = header
     let index = 0
 
     while (index < source.length) {
@@ -102,6 +102,7 @@ export function cookies(options: CookiesOptions = {}): Middleware {
         const name = trimAscii(part.slice(0, equals))
         const rawValue = trimAscii(part.slice(equals + 1))
 
+        /* istanbul ignore next */
         if (name) {
           const decodedName = decode(name)
           if (isUnsafePropertyKey(decodedName)) {

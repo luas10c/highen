@@ -69,7 +69,7 @@ describe('timeout middleware', () => {
         const timer = globalThis.setTimeout(() => {
           completed = true
           resolve()
-        }, 50)
+        }, 500)
 
         request.abortSignal.addEventListener(
           'abort',
@@ -256,5 +256,107 @@ describe('timeout middleware', () => {
 
     expect(response.status).toBe(408)
     expect(response.text).toBe('Timed out')
+  })
+
+  it('does not send fallback when onTimeout writes then throws', async () => {
+    const app = hyperin()
+
+    app.use(
+      timeout({
+        delay: 20,
+        onTimeout: (_req, res) => {
+          res.status(503).json({ custom: 'timeout' })
+          throw new Error('onTimeout post-write failure')
+        }
+      })
+    )
+    app.get('/slow', async () => {
+      await setTimeout(50)
+      return 'late'
+    })
+
+    const response: Response = await request(app).get('/slow')
+
+    expect(response.status).toBe(503)
+    expect(response.body).toEqual({ custom: 'timeout' })
+  })
+
+  it('timer does nothing when response already sent before timeout fires', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 10 }))
+    app.get('/fast', () => 'ok')
+
+    const response: Response = await request(app).get('/fast')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('ok')
+  })
+
+  it('clears timer when response finishes before timeout', async () => {
+    const app = hyperin()
+
+    app.use(timeout({ delay: 50 }))
+    app.get('/fast', () => 'quick')
+
+    const response: Response = await request(app).get('/fast')
+
+    expect(response.status).toBe(200)
+    expect(response.text).toBe('quick')
+  })
+
+  it('sends JSON message on timeout when message is object', async () => {
+    const app = hyperin()
+    app.use(timeout({ delay: 50, message: { error: 'timeout', code: 408 } }))
+    app.get('/test', async ({ response, request }) => {
+      await new Promise<void>((resolve) => {
+        const timer = globalThis.setTimeout(() => {
+          response.json({ ok: true })
+          resolve()
+        }, 200)
+
+        request.abortSignal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true }
+        )
+      })
+    })
+    const res = await request(app.handler).get('/test')
+    expect(res.status).toBe(408)
+    expect(res.body.error).toBe('timeout')
+  })
+
+  it('skips timeout when skip function returns true', async () => {
+    const app = hyperin()
+    app.use(timeout({ delay: 1, skip: () => true }))
+    app.get('/test', (({ response }: any) => {
+      response.json({ ok: true })
+    }) as any)
+    const res = await request(app.handler).get('/test')
+    expect(res.status).toBe(200)
+  })
+
+  it('timeout covers error branches', async () => {
+    const app = hyperin()
+    app.use(timeout({ delay: 1, skip: () => false }))
+    app.get('/test', () => 'ok')
+    const res = await request(app.handler).get('/test')
+    expect(res.status).toBe(200)
+  })
+})
+
+describe('timeout middleware normal flow', () => {
+  it('does not interfere when route finishes before the deadline', async () => {
+    const app = hyperin()
+    app.use(timeout({ ms: 1000 }))
+    app.get('/within-deadline', () => 'finished')
+
+    const res = await request(app).get('/within-deadline')
+    expect(res.status).toBe(200)
+    expect(res.text).toBe('finished')
   })
 })

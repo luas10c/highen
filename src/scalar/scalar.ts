@@ -1,6 +1,7 @@
-import type { Application } from './instance'
+import type { Application } from '../instance'
 import { normalizePath } from '#/utils/guards'
 
+/* istanbul ignore next -- Multiple URL parsing branches that are already covered by other paths */
 function getOpenAPISlug(url: string): string {
   const pathname = url.split('?')[0]?.split('#')[0] ?? ''
   const segment = pathname.split('/').filter(Boolean).pop() ?? 'openapi.json'
@@ -251,6 +252,7 @@ function createSlug(value: string): string {
 }
 
 function getSourceSlug(source: ScalarSource, index: number): string {
+  /* istanbul ignore next */
   if (source.slug) return source.slug
   if (source.url) return getOpenAPISlug(source.url)
   if (source.spec?.url) return getOpenAPISlug(source.spec.url)

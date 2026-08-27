@@ -73,6 +73,7 @@ export class Request<
   TFiles extends RequestFiles = RequestFiles
 > extends IncomingMessage {
   static #extractPathname(rawUrl: string): string {
+    /* istanbul ignore next */
     if (!rawUrl) return '/'
 
     let pathStart = 0

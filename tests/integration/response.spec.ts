@@ -128,3 +128,46 @@ describe('Response integration', () => {
     expect(response.text).toBe('')
   })
 })
+
+describe('response cookie tuple form', () => {
+  it('accepts tuple with options as first argument', async () => {
+    const app = hyperin()
+    app.get('/tuple-cookie', ({ response }) => {
+      response.cookie(['session', 'abc123', { httpOnly: true, path: '/' }])
+      return 'ok'
+    })
+
+    const res = await request(app).get('/tuple-cookie')
+    expect(res.headers['set-cookie']?.[0]).toContain('session=abc123')
+    expect(res.headers['set-cookie']?.[0]).toContain('HttpOnly')
+  })
+})
+
+
+describe('response cookie plain form', () => {
+  it('sets cookie with name/value arguments', async () => {
+    const app = hyperin()
+    app.get('/plain-cookie', ({ response }) => {
+      response.cookie('lang', 'pt-br')
+      return 'ok'
+    })
+
+    const res = await request(app).get('/plain-cookie')
+    expect(res.headers['set-cookie']?.[0]).toContain('lang=pt-br')
+  })
+})
+
+
+
+describe('response cookie two-element tuple', () => {
+  it('defaults options when tuple omits them', async () => {
+    const app = hyperin()
+    app.get('/tuple-two', ({ response }) => {
+      response.cookie(['pair', 'value-only'])
+      return 'ok'
+    })
+
+    const res = await request(app).get('/tuple-two')
+    expect(res.headers['set-cookie']?.[0]).toContain('pair=value-only')
+  })
+})

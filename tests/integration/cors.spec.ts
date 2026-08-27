@@ -339,4 +339,69 @@ describe('CORS middleware', () => {
     expect(response.status).toBe(200)
     expect(response.headers['access-control-allow-origin']).toBe('http://example.com')
   })
+
+  it('string origin returns false when request origin does not match', async () => {
+    const app = hyperin()
+
+    app.use(cors({ origin: 'http://allowed.com' }))
+
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app)
+      .get('/test')
+      .set('Origin', 'http://evil.com')
+
+    expect(response.status).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+  })
+
+  it('credentials with wildcard returns false when no origin header', async () => {
+    const app = hyperin()
+
+    app.use(cors({ origin: true, credentials: true }))
+
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app)
+      .get('/test')
+
+    expect(response.status).toBe(200)
+    expect(response.headers['access-control-allow-origin']).toBeUndefined()
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined()
+  })
+
+  it('preflight uses request headers when allowedHeaders is not configured', async () => {
+    const app = hyperin()
+
+    app.use(cors({ origin: 'http://example.com' }))
+
+    app.get('/test', () => 'ok')
+
+    const response: Response = await request(app)
+      .options('/test')
+      .set('Origin', 'http://example.com')
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'X-Custom, Authorization')
+
+    expect(response.status).toBe(204)
+    expect(response.headers['access-control-allow-headers']).toBe('X-Custom, Authorization')
+    expect(response.headers['vary']).toContain('Access-Control-Request-Headers')
+  })
+
+  it('preflight uses configured allowedHeaders instead of request headers', async () => {
+    const app = hyperin()
+    app.use(cors({ allowedHeaders: ['X-Custom', 'X-Other'] }))
+    app.post('/resource', () => ({ ok: true }))
+
+    const response: Response = await request(app)
+      .options('/resource')
+      .set('Origin', 'https://example.com')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'X-Different')
+
+    expect(response.status).toBe(204)
+    expect(response.headers['access-control-allow-headers']).toBe('X-Custom, X-Other')
+    const vary = (response.headers.vary as string) || ''
+    expect(vary).not.toContain('Access-Control-Request-Headers')
+  })
 })
